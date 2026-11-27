@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="140" viewBox="0 0 160 140">
+ <g fill="none" stroke="#2359BC" stroke-width="3.4" stroke-linecap="round">
+ <path d="M129.000 10.700L129.000 4.700"/>
+ <path d="M140.526 15.474L144.768 11.232"/>
+ <path d="M145.300 27.000L151.300 27.000"/>
+ <path d="M140.526 38.526L144.768 42.768"/>
+ <path d="M129.000 43.300L129.000 49.300"/>
+ <path d="M117.474 38.526L113.232 42.768"/>
+ <path d="M112.700 27.000L106.700 27.000"/>
+ <path d="M117.474 15.474L113.232 11.232"/>
+ <circle cx="129" cy="27" r="14" fill="#FFD15C"/>
+ </g>
+ <path d="M122.1 24.3 Q127.3 19.4 132.6 21.5" fill="none" stroke="#FFFFFF" opacity=".78" stroke-width="2.176" stroke-linecap="round"/>
+</svg>

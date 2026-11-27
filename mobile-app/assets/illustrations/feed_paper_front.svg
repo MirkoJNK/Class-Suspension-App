@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 86 112" width="86" height="112">
+  <!-- Original friendly document art. No real logo, authority crest or checkmark. -->
+  <path d="M12 3H61L83 25V99Q83 109 73 109H12Q3 109 3 99V13Q3 3 12 3Z"
+    fill="#FFFFFF" stroke="#2359BC" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M61 3V18Q61 25 68 25H83" fill="#E4EEFF"
+    stroke="#2359BC" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M17 30H47" stroke="#79A4E7" stroke-width="5.4" stroke-linecap="round"/>
+  <path d="M17 43H67M17 55H61M17 67H66M17 79H44" stroke="#B7CBE9"
+    stroke-width="4.2" stroke-linecap="round" fill="none"/>
+  <path d="M17 95H47" stroke="#C3D3EB" stroke-width="4.2" stroke-linecap="round"/>
+  <path d="M63 87L70 82L76 87V99L70 96L63 99Z" fill="#F8CF77"
+    stroke="#2359BC" stroke-linejoin="round" stroke-width="1.5"/>
+</svg>

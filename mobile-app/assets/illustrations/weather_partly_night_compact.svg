@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="140" viewBox="0 0 160 140">
+  <!-- Compact nighttime partly-cloudy illustration: moon only, no sun or rays. -->
+  <g transform="translate(13 8) scale(.76)">
+    <path d="M96 17 Q73 41 86 66 Q99 83 125 68 Q113 102 79 101 Q46 99 39 68 Q32 30 69 18 Q83 13 96 17Z" fill="#FFD15C" stroke="#2359BC" stroke-width="5.5" stroke-linejoin="round"/>
+  </g>
+  <g transform="translate(16 23) scale(.83)">
+    <path d="M34 98 C15 96 16 70 33 65 C31 44 52 32 72 42 C84 17 114 27 117 51 C140 49 148 70 138 87 C144 101 128 112 112 113 L50 113 C40 113 35 109 34 98Z" fill="#FFFFFF" stroke="#2359BC" stroke-width="5.1" stroke-linejoin="round"/>
+    <path d="M52 53 Q66 46 73 51" fill="none" stroke="#D6E8FF" stroke-width="4" stroke-linecap="round"/>
+  </g>
+</svg>

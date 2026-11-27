@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="140" viewBox="0 0 160 140">
+ <!-- Smaller left lightning silhouette: yellow fill with blue perimeter only. -->
+ <path d="M56 102 L44 119 H51 L44 134 L67 113 H57 L67 102 Z" fill="#FFD15C" stroke="#2359BC" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

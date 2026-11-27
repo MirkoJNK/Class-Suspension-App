@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="140" viewBox="0 0 160 140">
+ <!-- Opaque storm cloud directly above the school roof. -->
+ <g transform="translate(-19 -6)"><path d="M98 40 C89 40 86 31 92 25 C93 17 103 13 110 18 C117 6 137 11 140 23 C151 23 155 33 150 39 C151 45 145 48 137 48 H100 C94 48 92 45 98 40Z" fill="#FFFFFF" stroke="#2359BC" stroke-width="3.7" stroke-linecap="round" stroke-linejoin="round"/>
+ <path d="M110 23 Q119 17 127 21" fill="none" stroke="#D8E9FF" stroke-width="2.6" stroke-linecap="round"/></g>
+</svg>

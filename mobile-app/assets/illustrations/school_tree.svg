@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="140" viewBox="0 0 160 140">
+ <!-- Blue-outlined organic crown; solid trunk painted ABOVE the crown so it never disappears. -->
+ <path d="M20 108 Q8 105 9 96 Q0 88 10 77 Q10 61 26 62 Q39 61 42 74 Q52 87 42 94 Q43 105 32 109Z" fill="#B3EDCB" stroke="#2359BC" stroke-width="4.3" stroke-linejoin="round"/>
+ <path d="M21 98 Q22 95 23 94 L27 94 Q28 97 28 102 L28 121 Q28 124 25 124 L22 124 Q19 124 19 121Z" fill="#DAB985" stroke="#2359BC" stroke-width="3.2" stroke-linejoin="round"/>
+</svg>

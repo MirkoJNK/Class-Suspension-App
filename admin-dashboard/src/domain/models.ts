@@ -1,0 +1,180 @@
+type SchoolSector = 'public' | 'private';
+type Campus = {
+    id: string;
+    name: string;
+    city: string;
+    jurisdictionId?: string;
+    geoMappingVersion?: string;
+    levels: string[];
+    followers: number;
+    active: boolean;
+    deletedAt?: string;
+    deletedBy?: string;
+};
+type Revision = {
+    version: number;
+    at: string;
+    actor: string;
+    summary: string;
+    details: string;
+    previousSnapshot?: {
+        type: string;
+        arrangement?: string;
+        mode: string;
+        window: string;
+        effectiveFrom: string;
+        effectiveUntil: string;
+        classEffectiveFrom?: string;
+        classEffectiveUntil?: string;
+        scope?: AnnouncementScope;
+        publishedAt?: string;
+        statusEventAt?: string;
+        modelVersion?: 3 | 4;
+        neutralResumption?: boolean;
+    };
+};
+type SchoolScope = {
+    kind: 'school';
+    organizationId: string;
+    campusIds: string[];
+    levelIds: string[];
+    deliveryMode: string;
+};
+type LGUScope = {
+    kind: 'lgu';
+    organizationId: string;
+    jurisdictionId: string;
+    levelIds: string[];
+    deliveryMode: string;
+    schoolSectors?: SchoolSector[];
+};
+type AnnouncementScope = SchoolScope | LGUScope;
+type Notice = {
+    id: string;
+    title: string;
+    type: NoticeType;
+    reason: string;
+    otherReason: string;
+    details: string;
+    campusIds: string[];
+    levels: string[];
+    mode: string;
+    window: string;
+    effectiveFrom: string;
+    effectiveUntil: string;
+    sourceUrl: string;
+    schoolSectors?: SchoolSector[];
+    arrangement?: ClassArrangement;
+    classEffectiveFrom?: string;
+    classEffectiveUntil?: string;
+    modelVersion?: 3 | 4;
+    neutralResumption?: boolean;
+    statusEventAt?: string;
+    legacyInfoWindow?: boolean;
+    publishAt: string;
+    publishedAt: string;
+    createdAt: string;
+    updatedAt: string;
+    lifecycle: Lifecycle;
+    version: number;
+    revisions: Revision[];
+    orgId: string;
+    scope?: AnnouncementScope;
+    jurisdictionId?: string;
+};
+type Member = {
+    id: string;
+    name: string;
+    email: string;
+    role: 'Owner' | 'Admin';
+    status: 'Active' | 'Invited';
+    invitedAt: string;
+};
+type Activity = {
+    id: string;
+    at: string;
+    actor: string;
+    action: string;
+    record: string;
+    recordId: string;
+    announcementType?: NoticeType;
+    noticeVersion?: number;
+};
+type OrgKind = 'school' | 'lgu';
+type AdminRole = 'organization_owner' | 'organization_admin' | 'lgu_admin' | 'system_admin';
+type Organization = {
+    id: string;
+    name: string;
+    displayName: string;
+    type: OrgKind;
+    schoolSector?: SchoolSector;
+    jurisdictionId?: string;
+    verified: boolean;
+    status: 'pending' | 'verified' | 'suspended';
+    accountStatus?: 'active' | 'suspended';
+    verificationStatus?: 'pending' | 'verified';
+    contactEmail: string;
+    ownerName: string;
+    createdAt: string;
+};
+type AdminSession = {
+    uid: string;
+    orgId?: string;
+    displayName: string;
+    email: string;
+    role: AdminRole;
+    devOnly: true;
+};
+type PlatformMember = {
+    id: string;
+    orgId: string;
+    name: string;
+    email: string;
+    role: AdminRole;
+    status: 'Active' | 'Invited' | 'Revoked';
+};
+type PlatformActivity = {
+    id: string;
+    at: string;
+    actor: string;
+    action: string;
+    record: string;
+};
+type PlatformData = {
+    version: 2;
+    organizations: Organization[];
+    access: PlatformMember[];
+    events: PlatformActivity[];
+};
+type Store = {
+    fixtureMigrationVersion?: 16;
+    version: 1;
+    organization: {
+        id: string;
+        name: string;
+        type: OrgKind;
+        isPreview: boolean;
+        jurisdictionId?: string;
+        verified?: boolean;
+    };
+    campuses: Campus[];
+    announcements: Notice[];
+    members: Member[];
+    events: Activity[];
+    sampleReceiptCount: number;
+};
+type Validation = {
+    [key: string]: string;
+};
+type Modal = {
+    type: 'review' | 'confirm' | 'campus' | 'campus-delete-blocked' | 'detail' | 'audit' | 'provision' | 'policy' | 'correction' | 'lgu-detail';
+    title: string;
+    message?: string;
+    action?: () => void;
+    actionLabel?: string;
+    safeLabel?: string;
+    destructive?: boolean;
+    noticeId?: string;
+    externalNoticeId?: string;
+    eventId?: string;
+};

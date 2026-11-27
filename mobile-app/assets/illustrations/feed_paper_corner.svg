@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 23 24" width="23" height="24">
+  <!-- Quiet interior glint on the existing paper fold; no extra blue outline. -->
+  <path d="M2 2V15Q2 22 9 22H22L2 2Z" fill="#DBE8FD" opacity=".54"/>
+  <path d="M6 11V16Q6 19 10 19H15" fill="none" stroke="#A7C3EF"
+    stroke-linecap="round" stroke-width="1.1" opacity=".62"/>
+</svg>

@@ -1,0 +1,46 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "lib": [
+      "ES2020",
+      "DOM"
+    ],
+    "jsx": "react",
+    "module": "none",
+    "noEmitOnError": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "removeComments": false,
+    "outFile": "dist/app.js"
+  },
+  "files": [
+    "src/globals.d.ts",
+    "src/config/storage-and-directory.ts",
+    "src/domain/announcement-types.ts",
+    "src/domain/effective-period.ts",
+    "src/domain/models.ts",
+    "src/components/icons.tsx",
+    "src/utils/format.ts",
+    "src/data/workspace.ts",
+    "src/domain/announcement-status.ts",
+    "src/features/announcements/validation.ts",
+    "src/domain/authority.ts",
+    "src/domain/conflicts.ts",
+    "src/state/navigation.tsx",
+    "src/features/announcements/actions.ts",
+    "src/features/campuses/actions.ts",
+    "src/features/audit/export.ts",
+    "src/components/layout.tsx",
+    "src/features/announcements/list.tsx",
+    "src/components/form.tsx",
+    "src/features/announcements/editor.tsx",
+    "src/features/campuses/page.tsx",
+    "src/features/accounts/co-admins.tsx",
+    "src/features/audit/page.tsx",
+    "src/features/organizations/management.tsx",
+    "src/features/accounts/access.tsx",
+    "src/components/modals.tsx",
+    "src/features/auth/sign-in.tsx",
+    "src/app.tsx"
+  ]
+}

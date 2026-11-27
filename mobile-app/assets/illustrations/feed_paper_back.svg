@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 108" width="80" height="108">
+  <!-- An original, unbranded second sheet; no false verification/seal. -->
+  <path d="M10 2H67Q76 2 76 11V96Q76 105 67 105H10Q2 105 2 96V11Q2 2 10 2Z"
+    fill="#C8D9F8" stroke="#2359BC" stroke-width="2.8" stroke-linejoin="round"/>
+  <path d="M17 23H59M17 34H54M17 45H62M17 56H45" fill="none"
+    stroke="#92B4ED" stroke-linecap="round" stroke-width="3.6" opacity=".87"/>
+  <path d="M17 85H45" stroke="#AAC5F1" stroke-linecap="round" stroke-width="3.6"/>
+</svg>

@@ -1,0 +1,9 @@
+{
+  "name": "Ready to Go",
+  "short_name": "Ready to Go",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#FFFDF7",
+  "theme_color": "#2359BC",
+  "description": "Campus class status and official announcements"
+}
