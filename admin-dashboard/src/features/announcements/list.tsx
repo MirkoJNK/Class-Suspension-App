@@ -127,7 +127,7 @@ function Overview() {
     const recent = [...db.events].sort((a, b) => sortDesc(a.at, b.at)).slice(0, 3);
     return <>
   <PageHead title="Overview" date>
-            <Btn onClick={() => startEditor()} icon="plus">New announcement</Btn>
+            {permittedRoutes().includes('new-announcement') && <Btn onClick={() => startEditor()} icon="plus">New announcement</Btn>}
         </PageHead>
   <section className="panel stats" aria-label="Overview metrics">
             <div className="stat">
@@ -137,7 +137,7 @@ function Overview() {
             <div className="stat">
                 <div className="stat-label">Followers</div>
                 <div className="stat-value">
-                    {db.organization.type === 'lgu' ? '—' : safeNumber(db.campuses.filter(c => c.active).reduce((s, c) => s + c.followers, 0))}
+                    {FIREBASE_ADMIN_ENABLED || db.organization.type === 'lgu' ? '—' : safeNumber(db.campuses.filter(c => c.active).reduce((s, c) => s + c.followers, 0))}
                 </div>
             </div>
         </section>
@@ -180,7 +180,7 @@ function Announcements() {
     const rows = filteredNotices(ui.tab, true);
     return <>
         <PageHead title="Announcements">
-            <Btn onClick={() => startEditor()} icon="plus">New announcement</Btn>
+            {permittedRoutes().includes('new-announcement') && <Btn onClick={() => startEditor()} icon="plus">New announcement</Btn>}
         </PageHead>
         <div className="filters">
             <div className="grow">

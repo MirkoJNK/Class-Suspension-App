@@ -123,7 +123,7 @@ type AdminSession = {
     displayName: string;
     email: string;
     role: AdminRole;
-    devOnly: true;
+    devOnly: boolean;
 };
 type PlatformMember = {
     id: string;
@@ -167,13 +167,14 @@ type Validation = {
     [key: string]: string;
 };
 type Modal = {
-    type: 'review' | 'confirm' | 'campus' | 'campus-delete-blocked' | 'detail' | 'audit' | 'provision' | 'policy' | 'correction' | 'lgu-detail';
+    type: 'review' | 'confirm' | 'campus' | 'campus-delete-blocked' | 'detail' | 'audit' | 'provision' | 'setup-link' | 'policy' | 'correction' | 'lgu-detail';
     title: string;
     message?: string;
     action?: () => void;
     actionLabel?: string;
     safeLabel?: string;
     destructive?: boolean;
+    requiresSuspensionReason?: boolean;
     noticeId?: string;
     externalNoticeId?: string;
     eventId?: string;

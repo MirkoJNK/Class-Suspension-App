@@ -24,7 +24,7 @@ function governingLGUSuspensions(n: Notice): Notice[] {
 }
 function policyInputFor(n: Notice): PolicyInput {
     const issuer = platform.organizations.find(x => x.id === db.organization.id)!;
-    const freshLocal = loadWorkspaceStore(db.organization.id).announcements;
+    const freshLocal = FIREBASE_ADMIN_ENABLED ? db.announcements : loadWorkspaceStore(db.organization.id).announcements;
     const lgus = platform.organizations.filter(o => o.type === 'lgu' && o.status === 'verified' && o.id !== db.organization.id)
         .flatMap(o => loadWorkspaceStore(o.id).announcements);
     return {

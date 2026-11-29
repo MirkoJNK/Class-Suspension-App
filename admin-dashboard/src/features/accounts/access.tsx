@@ -25,7 +25,7 @@ function AccountAccess() {
                             <td>{m.status}</td>
                             <td>
                                 <div className="table-actions">
-                                    {m.status === 'Active' ? <button className="mini-btn danger" onClick={() => confirmAction('Revoke account access?', `Revoke local access for “${m.name}” to this organization?`, 'Revoke access', () => changeAccess(m.id, 'Revoked'))}>Revoke</button> : <button className="mini-btn" onClick={() => confirmAction('Restore account access?', `Restore local access for “${m.name}”?`, 'Restore access', () => changeAccess(m.id, 'Active'), false)}>Restore</button>}
+                                    {m.status === 'Active' ? <button className="mini-btn danger" onClick={() => confirmAction('Revoke account access?', `Revoke access for “${m.name}” to this organization?`, 'Revoke access', () => changeAccess(m.id, 'Revoked'))}>Revoke</button> : <button className="mini-btn" onClick={() => confirmAction('Restore account access?', `Restore access for “${m.name}”?`, 'Restore access', () => changeAccess(m.id, 'Active'), false)}>Restore</button>}
                                 </div>
                             </td>
                         </tr>)}
@@ -36,6 +36,10 @@ function AccountAccess() {
     </>;
 }
 function changeAccess(id: string, status: 'Active' | 'Revoked') {
+    if (FIREBASE_ADMIN_ENABLED) {
+        void updateFirebasePlatform('system/members/' + id, { status }, status === 'Revoked' ? 'Access revoked.' : 'Access restored.');
+        return;
+    }
     if (session?.role !== 'system_admin' || !DEV_ENABLED)
         return;
     const member = platform.access.find(m => m.id === id);

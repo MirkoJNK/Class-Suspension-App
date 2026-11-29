@@ -1,5 +1,5 @@
 function App() {
-    const authorized = isPreview();
+    const authorized = hasAdminWorkspace();
     if (!authorized || route === 'signin')
         return <>
         <SignIn />
@@ -82,7 +82,8 @@ if (typeof document.addEventListener === 'function') {
 if (!location.hash)
     location.hash = '/signin';
 route = location.hash.replace(/^#\/?/, '') || 'signin';
-if (!isPreview() && route !== 'signin')
+const initialAdminRoute = route;
+if (!hasAdminWorkspace() && route !== 'signin')
     route = 'signin';
 else if (isPreview() && !permittedRoutes().includes(route) && route !== 'signin')
     route = permittedRoutes()[0];
@@ -92,3 +93,5 @@ if (typeof history !== 'undefined' && history.replaceState) {
     history.replaceState({ rtgIndex: index, rtgRoute: route }, '', '#/' + route);
 }
 update();
+if (FIREBASE_ADMIN_ENABLED)
+    void restoreFirebaseWorkspace(initialAdminRoute);

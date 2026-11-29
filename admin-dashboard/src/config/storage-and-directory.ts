@@ -4,6 +4,7 @@ const ACCESS_KEY = 'rtg_admin_dev_session_v1_2';
 const DIRECTORY_KEY = 'rtg_admin_dev_directory_v1_2';
 const ORG_KEY_PREFIX = 'rtg_admin_dev_org_v1_2_';
 const DEV_ENABLED = (window as any).__RTG_DEV_MODE__ === true;
+const FIREBASE_ADMIN_ENABLED = (window as any).__RTG_FIREBASE_ADMIN__ === true;
 const GEO_DIRECTORY_VERSION = 'PSGC-2026-Q3';
 const JURISDICTIONS: ReadonlyArray<{
     id: string;

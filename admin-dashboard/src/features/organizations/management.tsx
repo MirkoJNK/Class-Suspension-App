@@ -3,6 +3,7 @@ function orgJurisdiction(org: Organization) { return JURISDICTIONS.find(j => j.i
 function initOrgForm(org?: Organization) {
     orgReviewSnapshot = undefined;
     ui.orgEditId = org?.id || '';
+    ui.orgExistingId = '';
     ui.orgName = org?.name || '';
     ui.orgShortName = org?.displayName || org?.name || '';
     ui.orgType = org?.type || 'school';
@@ -13,6 +14,14 @@ function initOrgForm(org?: Organization) {
     ui.orgError = '';
 }
 function validateOrganization(): string {
+    if (FIREBASE_ADMIN_ENABLED) {
+        if (!ui.orgOwner.trim()) return 'Enter the administrator’s name.';
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ui.orgEmail.trim())) return 'Enter a valid administrator email.';
+        if (ui.orgExistingId) {
+            const org = platform.organizations.find(o => o.id === ui.orgExistingId);
+            return org && organizationAccountStatus(org) === 'Active' ? '' : 'Choose an active organization.';
+        }
+    }
     if (!ui.orgName.trim())
         return 'Enter the organization name.';
     if (!ui.orgShortName.trim())
@@ -55,6 +64,10 @@ function platformCurrent(): boolean {
     }
 }
 function commitOrganization(): void {
+    if (FIREBASE_ADMIN_ENABLED) {
+        if (session?.role === 'system_admin') void provisionFirebaseOrganizationAdmin();
+        return;
+    }
     if (!systemAdminCurrent()) {
         ui.modal = null;
         return;
@@ -125,10 +138,16 @@ function reviewOrganization() {
         update();
         return;
     }
-    ui.modal = { type: 'provision', title: ui.orgEditId ? 'Review changes' : 'Review new organization' };
+    ui.modal = { type: 'provision', title: ui.orgExistingId ? 'Review administrator account' :
+        ui.orgEditId ? 'Review changes' : 'Review new organization' };
     update();
 }
 function changeOrgStatus(orgId: string, status: 'verified' | 'suspended' | 'pending') {
+    if (FIREBASE_ADMIN_ENABLED) {
+        void updateFirebasePlatform('system/organizations/' + orgId, { status, reason: status === 'suspended' ? ui.suspensionReason : undefined },
+            status === 'verified' ? 'Organization verified.' : status === 'suspended' ? 'Organization suspended.' : 'Organization reactivated.');
+        return;
+    }
     if (!systemAdminCurrent())
         return;
     if (!platformCurrent()) {
@@ -200,14 +219,14 @@ function Organizations() {
                             <td>{o.type === 'lgu' ? orgJurisdiction(o) : '—'}</td>
                             <td>
                                 <span className={'status-text ' + (organizationAccountStatus(o) === 'Active' ? 'active' : 'cancelled')}>
-                                    {organizationAccountStatus(o)}
+                                    {organizationAccountStatus(o)}{FIREBASE_ADMIN_ENABLED && !o.verified ? ' / Verification pending' : ''}
                                 </span>
                             </td>
                             <td>{o.ownerName}</td>
                             <td>
                                 <div className="table-actions">
                                     <button className="mini-btn" onClick={() => { ui.platformView = o.id; update(); }}>View</button>
-                                    <button className="mini-btn" onClick={() => { initOrgForm(o); go('create-account'); }}>Edit</button>
+                                    {!FIREBASE_ADMIN_ENABLED && <button className="mini-btn" onClick={() => { initOrgForm(o); go('create-account'); }}>Edit</button>}
                                 </div>
                             </td>
                         </tr>)}
@@ -232,7 +251,23 @@ function Organizations() {
                 {selected.type === 'lgu' && <span>{orgJurisdiction(selected)}</span>}
             </div>
             <div className="editor-actions">
-                {organizationAccountStatus(selected) === 'Active' && <Btn kind="danger" onClick={() => confirmAction('Suspend organization?', `Suspend “${selected.name}”? Its administrator access will be blocked.`, 'Suspend', () => changeOrgStatus(selected.id, 'suspended'))}>Suspend</Btn>}
+                {FIREBASE_ADMIN_ENABLED && organizationAccountStatus(selected) === 'Active' && <>
+                    {!selected.verified && <Btn onClick={() => confirmAction('Verify this organization?', 'Verify the organization’s identity before enabling administrator sign-in.',
+                        selected.type === 'lgu' ? 'Verify LGU' : 'Verify school', () => changeOrgStatus(selected.id, 'verified'), false)}>
+                        {selected.type === 'lgu' ? 'Verify LGU' : 'Verify school'}
+                    </Btn>}
+                    <Btn kind="secondary" onClick={() => {
+                        initOrgForm();
+                        ui.orgExistingId = selected.id;
+                        ui.orgType = selected.type;
+                        go('create-account');
+                    }}>Add administrator</Btn>
+                </>}
+                {organizationAccountStatus(selected) === 'Active' && <Btn kind="danger" onClick={() => {
+                    ui.suspensionReason = '';
+                    confirmAction('Suspend organization?', 'Suspend “' + selected.name + '”? Its administrator access will be blocked.',
+                        'Suspend', () => changeOrgStatus(selected.id, 'suspended'), true, FIREBASE_ADMIN_ENABLED);
+                }}>Suspend</Btn>}
                 {organizationAccountStatus(selected) === 'Suspended' && <Btn onClick={() => confirmAction('Reactivate organization?', `Reactivate “${selected.name}”?`, 'Reactivate', () => changeOrgStatus(selected.id, 'pending'), false)}>Reactivate</Btn>}
             </div>
         </section>}
@@ -240,6 +275,7 @@ function Organizations() {
  </>;
 }
 function CreateAccount() {
+    const existing = platform.organizations.find(o => o.id === ui.orgExistingId);
     return <>
         <PageHead title={ui.orgEditId ? 'Edit organization' : 'Create account'}>
             <Btn kind="secondary" onClick={() => go('organizations')}>Back to organizations</Btn>
@@ -248,11 +284,13 @@ function CreateAccount() {
             <h2 className="panel-title">Organization details</h2>
             <div className="form-group">
                 <label htmlFor="organization-type" className="form-label">Organization type</label>
-                <select id="organization-type" className="select-field" value={ui.orgType} disabled={!!ui.orgEditId} onChange={(e: any) => { ui.orgType = e.target.value; ui.orgJurisdiction = ''; ui.orgError = ''; update(); }}>
+                <select id="organization-type" className="select-field" value={ui.orgType} disabled={!!(ui.orgEditId || existing)} onChange={(e: any) => { ui.orgType = e.target.value; ui.orgJurisdiction = ''; ui.orgError = ''; update(); }}>
                     <option value="school">School / University</option>
                     <option value="lgu">LGU</option>
                 </select>
             </div>
+ {existing && <AppField label="Organization" value={existing.name} onChange={() => {}} disabled/>}
+ {!ui.orgExistingId && <>
  <AppField label="Official organization name" value={ui.orgName} onChange={v => { ui.orgName = v; ui.orgError = ''; update(); }} required/>
  <AppField label="Short name" value={ui.orgShortName} onChange={v => { ui.orgShortName = v; ui.orgError = ''; update(); }} required/>
  {ui.orgType === 'school' && <div className="form-group">
@@ -264,6 +302,7 @@ function CreateAccount() {
                 </select>
             </div>}
  {ui.orgType === 'lgu' && <GeoPicker value={ui.orgJurisdiction} disabled={!!ui.orgEditId} onChange={code => { ui.orgJurisdiction = code; ui.orgError = ''; update(); }}/>}
+ </>}
  <AppField label="Administrator name" value={ui.orgOwner} onChange={v => { ui.orgOwner = v; ui.orgError = ''; update(); }} required/>
  <AppField label="Contact email" kind="email" value={ui.orgEmail} onChange={v => { ui.orgEmail = v; ui.orgError = ''; update(); }} required/>
  {ui.orgError && <div className="form-error" role="alert">{ui.orgError}</div>}
