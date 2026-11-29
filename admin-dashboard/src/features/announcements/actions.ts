@@ -7,6 +7,8 @@ const actionMatrix: Record<DisplayStatus, readonly NoticeAction[]> = {
     Cancelled: ['View']
 };
 function authorizedNoticeWriter(): boolean {
+    if (FIREBASE_ADMIN_ENABLED)
+        return session?.devOnly === false && session.orgId === db.organization.id;
     if (!DEV_ENABLED || !session || session.orgId !== db.organization.id || session.role === 'system_admin')
         return false;
     const stored = loadSession();
@@ -17,6 +19,8 @@ function authorizedNoticeWriter(): boolean {
     return valid(platform) && valid(fresh) && (db.organization.type === 'lgu' ? session.role === 'lgu_admin' : ['organization_owner', 'organization_admin'].includes(session.role));
 }
 function allowedActions(n: Notice, at = Date.now()): readonly NoticeAction[] {
+    if (FIREBASE_ADMIN_ENABLED)
+        return ['View'];
     return n.orgId === db.organization.id && authorizedNoticeWriter() ? actionMatrix[noticeStatus(n, at)] : ['View'];
 }
 function canonicalNotice(id: string): Notice | undefined {
@@ -54,6 +58,8 @@ function writeAllowed(action: 'Edit' | 'Duplicate' | 'Cancel', id: string): Noti
     return current && allowedActions(current).includes(action) ? current : undefined;
 }
 function editorWriteAllowed(draft = false): boolean {
+    if (FIREBASE_ADMIN_ENABLED)
+        return authorizedNoticeWriter() && !draft && !ui.editingId && !ui.editor.id;
     if (!authorizedNoticeWriter())
         return false;
     if (!workspaceCurrent())
@@ -82,6 +88,8 @@ function startEditor(n?: Notice, duplicate = false) {
         n = current;
     }
     ui.editor = n ? cloneNotice(n) : blankEditor();
+    if (FIREBASE_ADMIN_ENABLED)
+        pendingPublication = null;
     if (n && hasPeriod(n) && !['Whole day', 'Custom'].includes(ui.editor.window))
         ui.editor.window = 'Custom';
     if (duplicate && n) {
@@ -357,7 +365,7 @@ function applyPolicyCorrection() {
     update();
 }
 function confirmReview() {
-    if (ui.modal?.type !== 'review' || !isPreview() || session?.role === 'system_admin' || ui.confirmBusy)
+    if (ui.modal?.type !== 'review' || !hasAdminWorkspace() || session?.role === 'system_admin' || ui.confirmBusy)
         return;
     if (!editorWriteAllowed()) {
         denyEditor();
@@ -395,6 +403,10 @@ function confirmReview() {
         ui.validation.reason = 'Choose a valid reason for this announcement type.';
         ui.modal = null;
         update();
+        return;
+    }
+    if (FIREBASE_ADMIN_ENABLED) {
+        void publishFirebaseNotice(ui.editor);
         return;
     }
     const n = cloneNotice(ui.editor);
@@ -469,12 +481,16 @@ function confirmReview() {
     go('announcements', true);
     toast(n.lifecycle === 'scheduled' ? 'Announcement scheduled in this workspace.' : 'Announcement saved to workspace.');
 }
-function confirmAction(title: string, message: string, label: string, action: () => void, destructive = true) {
+function confirmAction(title: string, message: string, label: string, action: () => void, destructive = true, requiresSuspensionReason = false) {
     ui.modalOrigin = typeof document !== 'undefined' && typeof HTMLElement !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    ui.modal = { type: 'confirm', title, message, action, actionLabel: label, destructive };
+    ui.modal = { type: 'confirm', title, message, action, actionLabel: label, destructive, requiresSuspensionReason };
     update();
 }
 function dismissModal() {
+    if (FIREBASE_ADMIN_ENABLED && ui.confirmBusy)
+        return;
+    if (ui.modal?.type === 'setup-link')
+        ui.schoolSetupLink = '';
     ui.pendingRoute = '';
     ui.pendingHistoryDirection = 0;
     const restoreId = ui.focusCancelId;

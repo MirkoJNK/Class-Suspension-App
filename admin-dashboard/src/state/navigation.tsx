@@ -26,6 +26,7 @@ let ui = {
     loginPassword: '',
     loginVisible: false,
     loginError: '',
+    loginBusy: false,
     drawer: false,
     toastText: '',
     toastKind: 'success',
@@ -40,6 +41,9 @@ let ui = {
     platformQuery: '',
     platformTypeFilter: 'All types',
     orgEditId: '',
+    orgExistingId: '',
+    schoolSetupLink: '',
+    suspensionReason: '',
     orgName: '',
     orgShortName: '',
     orgType: 'school' as OrgKind,
@@ -108,6 +112,8 @@ function scheduleOverviewBoundaryRefresh() {
     }
 }
 window.addEventListener('storage', (event: StorageEvent) => {
+    if (FIREBASE_ADMIN_ENABLED)
+        return;
     if (event.key === DIRECTORY_KEY) {
         platform = loadPlatform();
     }
@@ -132,16 +138,23 @@ if (typeof document.addEventListener === 'function')
 function isPreview() {
     return DEV_ENABLED && !!session && (session.role === 'system_admin' || !!platform.organizations.find(o => o.id === session?.orgId && o.status === 'verified'));
 }
+function hasAdminWorkspace() {
+    return isPreview() || (FIREBASE_ADMIN_ENABLED && session?.devOnly === false);
+}
 const schoolRoutes = ['overview', 'new-announcement', 'announcements', 'campuses', 'co-admins', 'audit-log'];
 const lguRoutes = ['overview', 'new-announcement', 'announcements', 'co-admins', 'audit-log'];
 const systemRoutes = ['organizations', 'create-account', 'account-access'];
 function permittedRoutes() {
+    if (FIREBASE_ADMIN_ENABLED)
+        return session?.role === 'system_admin' ? systemRoutes :
+            session?.role === 'lgu_admin' ? ['overview', 'announcements', 'audit-log'] :
+            ['overview', 'new-announcement', 'announcements', 'audit-log'];
     return session?.role === 'system_admin' ? systemRoutes : db.organization.type === 'lgu' ? lguRoutes : schoolRoutes;
 }
-function permitted(next: string) { return next === 'signin' || (isPreview() && permittedRoutes().includes(next)); }
+function permitted(next: string) { return next === 'signin' || (hasAdminWorkspace() && permittedRoutes().includes(next)); }
 function commitRoute(next: string, replace = false) {
     if (!permitted(next)) {
-        next = isPreview() ? permittedRoutes()[0] : 'signin';
+        next = hasAdminWorkspace() ? permittedRoutes()[0] : 'signin';
     }
     ui.drawer = false;
     ui.modal = null;
@@ -227,7 +240,7 @@ window.addEventListener('hashchange', () => {
         ui.committingHistory = false;
         ui.historyIndex = typeof history !== 'undefined' && history.state?.rtgIndex !== undefined ? history.state.rtgIndex : ui.historyIndex;
         if (!permitted(next)) {
-            commitRoute(isPreview() ? permittedRoutes()[0] : 'signin', true);
+            commitRoute(hasAdminWorkspace() ? permittedRoutes()[0] : 'signin', true);
             return;
         }
         route = next;
@@ -238,7 +251,7 @@ window.addEventListener('hashchange', () => {
         return;
     }
     if (!permitted(next)) {
-        commitRoute(isPreview() ? permittedRoutes()[0] : 'signin', true);
+        commitRoute(hasAdminWorkspace() ? permittedRoutes()[0] : 'signin', true);
         return;
     }
     if (route === 'new-announcement' && ui.editorDirty && next !== 'new-announcement') {
@@ -312,7 +325,19 @@ function activateDevelopmentSession(orgId: 'system' | string) {
     ui.overviewTab = 'Active';
     commitRoute(orgId === 'system' ? 'organizations' : 'overview', true);
 }
-function signOut() {
+async function signOut() {
+    if (FIREBASE_ADMIN_ENABLED) {
+        if (ui.confirmBusy)
+            return;
+        try {
+            await adminRequest('session', 'DELETE', {});
+        } catch {
+            toast('Could not sign out. Try again.', 'error');
+            return;
+        }
+        pendingPublication = null;
+        ui.schoolSetupLink = '';
+    }
     session = null;
     sessionStorage.removeItem(ACCESS_KEY);
     ui.modal = null;

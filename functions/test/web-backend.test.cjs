@@ -1,0 +1,229 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { createServer } = require('node:http');
+const { createHmac, randomUUID } = require('node:crypto');
+const { email, password, seed, projectId, orgId, campusId, systemEmail } = require('../scripts/seed-emulators.cjs');
+const { createAdminApi } = require('../admin-api.cjs');
+const cebu = require('../data/cebu_psgc_2026_09.json');
+
+test('Firebase dashboard access, publication, and system administrator provisioning', async t => {
+    assert.deepEqual(cebu, require('../../admin-dashboard/data/cebu_psgc_2026_09.json'));
+    const { db, auth, uid } = await seed();
+    const sessionSecret = 'integration-test-' + randomUUID();
+    const handler = createAdminApi({ projectId, authEmulatorHost: '127.0.0.1:9099', sessionSecret });
+    const server = createServer(handler);
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    const base = 'http://127.0.0.1:' + server.address().port + '/api/admin/';
+    const request = (path, method = 'GET', body, cookie) => {
+        const headers = body ? { 'Content-Type': 'application/json', 'X-Ready-To-Go': '1' } : {};
+        if (cookie) headers.Cookie = cookie;
+        return fetch(base + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+    };
+    const draft = {
+        type: 'General notice', title: 'Emulator integration ' + randomUUID(),
+        details: 'This test stays inside the emulator.',
+        campusIds: [campusId], levels: ['College'], mode: 'both', reason: 'Holiday',
+        effectiveFrom: '2026-12-01T00:00:00.000Z', effectiveUntil: '2026-12-02T00:00:00.000Z',
+        requestId: randomUUID()
+    };
+
+    assert.equal((await request('session')).status, 401);
+    assert.equal((await request('session', 'POST', { email, password: 'incorrect' })).status, 401);
+    assert.equal((await request('announcements', 'POST', draft)).status, 401);
+
+    const outsiderEmail = randomUUID() + '@example.test';
+    await auth.createUser({ email: outsiderEmail, password });
+    assert.equal((await request('session', 'POST', { email: outsiderEmail, password })).status, 403);
+
+    const response = await request('session', 'POST', { email, password });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('set-cookie'), /HttpOnly; SameSite=Strict/);
+    const cookie = response.headers.get('set-cookie').split(';')[0];
+    const unsignedCookie = '__session=' + cookie.split('~')[1];
+    assert.equal((await request('session', 'GET', undefined, unsignedCookie)).status, 401);
+    const workspace = await response.json();
+    assert.equal(workspace.organization.id, orgId);
+    assert.equal(workspace.session.devOnly, false);
+    assert.ok(workspace.store.campuses.some(c => c.id === campusId));
+
+    assert.equal((await request('announcements', 'POST', { ...draft, campusIds: ['outside-school'] }, cookie)).status, 400);
+    assert.equal((await request('announcements', 'POST', { ...draft, type: 'Class suspension' }, cookie)).status, 400);
+    assert.equal((await request('announcements', 'POST', { ...draft, reason: 'Other' }, cookie)).status, 400);
+    assert.equal((await request('announcements', 'POST', { ...draft, mode: 'hybrid' }, cookie)).status, 400);
+    const invalidPeriod = await request('announcements', 'POST', { ...draft, effectiveUntil: draft.effectiveFrom }, cookie);
+    assert.equal(invalidPeriod.status, 400);
+    assert.equal((await invalidPeriod.json()).error, 'End time must be after start time.');
+    assert.equal((await fetch(base + 'announcements', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify(draft)
+    })).status, 403);
+
+    const [published, retried] = await Promise.all([
+        request('announcements', 'POST', draft, cookie),
+        request('announcements', 'POST', draft, cookie)
+    ]);
+    assert.equal(published.status, 201, await published.clone().text());
+    assert.equal(retried.status, 201, await retried.clone().text());
+    const first = await published.json();
+    assert.deepEqual(await retried.json(), first);
+    assert.equal(first.notice.reason, 'Holiday');
+    assert.equal(first.notice.effectiveFrom, draft.effectiveFrom);
+    assert.deepEqual(first.notice.scope.levelIds, ['college']);
+    assert.equal(first.notice.scope.deliveryMode, 'both');
+    assert.equal((await request('announcements', 'POST', { ...draft, title: 'Changed retry' }, cookie)).status, 409);
+    const org = db.collection('organizations').doc(orgId);
+    assert.equal((await org.collection('announcements').doc(first.notice.id).get()).data().notice.title, draft.title);
+    assert.equal((await org.collection('audit').doc(first.event.id).get()).data().actorUid, uid);
+    assert.equal(first.notice.publishedAt, first.event.at);
+    const restored = await (await request('session', 'GET', undefined, cookie)).json();
+    assert.ok(restored.store.announcements.some(n => n.id === first.notice.id));
+
+    const outsiderRead = await fetch('http://127.0.0.1:8080/v1/projects/' + projectId +
+        '/databases/(default)/documents/organizations/' + orgId + '/announcements/' + first.notice.id);
+    assert.equal(outsiderRead.status, 403);
+    const membership = db.collection('adminMemberships').doc(uid);
+    await membership.update({ status: 'Revoked' });
+    try {
+        assert.equal((await request('session', 'GET', undefined, cookie)).status, 403);
+        assert.equal((await request('announcements', 'POST', { ...draft, requestId: randomUUID() }, cookie)).status, 403);
+    } finally {
+        await membership.update({ status: 'Active' });
+    }
+    await org.update({ accountStatus: 'suspended', suspensionReason: 'Demo verification review.' });
+    try {
+        const suspended = await request('session', 'GET', undefined, cookie);
+        assert.equal(suspended.status, 403);
+        assert.match((await suspended.json()).error, /Demo verification review/);
+        assert.equal((await request('announcements', 'POST', { ...draft, requestId: randomUUID() }, cookie)).status, 403);
+    } finally {
+        await org.update({ accountStatus: 'active' });
+    }
+    const signOut = await request('session', 'DELETE', {}, cookie);
+    assert.equal(signOut.status, 200);
+    assert.match(signOut.headers.get('set-cookie'), /Max-Age=0/);
+
+    const lockedEmail = randomUUID() + '@example.test';
+    const unknownEmail = randomUUID() + '@example.test';
+    const lockedUser = await auth.createUser({ email: lockedEmail, password });
+    await db.collection('adminMemberships').doc(lockedUser.uid).set({
+        orgId, name: 'Lockout test', role: 'organization_admin', status: 'Active'
+    });
+    for (let attempt = 1; attempt <= 5; attempt++) {
+        const [known, unknown] = await Promise.all([lockedEmail, unknownEmail].map(target =>
+            request('session', 'POST', { email: target, password: 'incorrect' })));
+        assert.equal(known.status, attempt < 5 ? 401 : 429);
+        assert.equal(unknown.status, known.status);
+        assert.deepEqual(await unknown.json(), await known.json());
+    }
+    assert.equal((await request('session', 'POST', { email: lockedEmail.toUpperCase(), password })).status, 429);
+    const attemptsId = createHmac('sha256', sessionSecret).update('login:' + lockedEmail).digest('hex');
+    const attempts = db.collection('adminSignInAttempts').doc(attemptsId);
+    const lock = (await attempts.get()).data();
+    assert.equal(lock.failures, 5);
+    assert.ok(lock.lockedUntil > Date.now() + 14 * 60 * 1000);
+    assert.ok(lock.lockedUntil <= Date.now() + 15 * 60 * 1000);
+    await attempts.update({ lockedUntil: Date.now() - 1 });
+    assert.equal((await request('session', 'POST', { email: lockedEmail, password })).status, 200);
+
+    const systemResponse = await request('session', 'POST', { email: systemEmail, password });
+    assert.equal(systemResponse.status, 200);
+    const systemCookie = systemResponse.headers.get('set-cookie').split(';')[0];
+    const systemWorkspace = await systemResponse.json();
+    assert.equal(systemWorkspace.session.role, 'system_admin');
+    assert.ok(systemWorkspace.platform.organizations.some(school => school.id === orgId));
+    assert.equal((await request('announcements', 'POST', draft, systemCookie)).status, 403);
+
+    const schoolKey = randomUUID();
+    const provision = {
+        name: 'Test School ' + schoolKey, displayName: schoolKey, schoolSector: 'private',
+        ownerName: 'Provisioned Admin', email: schoolKey + '@example.test'
+    };
+    const endpoint = 'system/school-admins';
+    assert.equal((await request(endpoint, 'POST', provision)).status, 401);
+    assert.equal((await request(endpoint, 'POST', provision, cookie)).status, 403);
+    assert.equal((await request(endpoint, 'POST', { ...provision, type: 'invalid' }, systemCookie)).status, 400);
+    assert.equal((await request(endpoint, 'POST', { ...provision, role: 'system_admin' }, systemCookie)).status, 400);
+    const provisioning = await request(endpoint, 'POST', provision, systemCookie);
+    assert.equal(provisioning.status, 201, await provisioning.clone().text());
+    const provisioned = await provisioning.json();
+    assert.ok(provisioned.setupLink, 'A new account must have a setup link');
+    const setupUrl = new URL(provisioned.setupLink);
+    assert.ok(setupUrl.searchParams.get('oobCode'));
+    const retry = await (await request(endpoint, 'POST', provision, systemCookie)).json();
+    assert.equal(retry.orgId, provisioned.orgId);
+    assert.equal((await request(endpoint, 'POST', { ...provision, email: randomUUID() + '@example.test' }, systemCookie)).status, 409);
+
+    const newPassword = 'Emulator-setup-' + randomUUID();
+    const completedSetup = await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:resetPassword?key=demo-api-key', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ oobCode: setupUrl.searchParams.get('oobCode'), newPassword })
+    });
+    assert.equal(completedSetup.status, 200);
+    assert.equal((await request('session', 'POST', { email: provision.email, password: newPassword })).status, 403);
+    const schoolEndpoint = 'system/schools/' + provisioned.orgId;
+    assert.equal((await request(schoolEndpoint, 'PATCH', { status: 'verified' }, systemCookie)).status, 200);
+    const schoolResponse = await request('session', 'POST', { email: provision.email, password: newPassword });
+    assert.equal(schoolResponse.status, 200);
+    const schoolCookie = schoolResponse.headers.get('set-cookie').split(';')[0];
+    const schoolWorkspace = await schoolResponse.json();
+    assert.equal(schoolWorkspace.session.role, 'organization_owner');
+    assert.equal(schoolWorkspace.organization.id, provisioned.orgId);
+    assert.equal(schoolWorkspace.store.announcements.length, 0);
+    const repeat = await (await request(endpoint, 'POST', provision, systemCookie)).json();
+    assert.equal(repeat.setupLink, null);
+
+    const existing = { schoolId: provisioned.orgId, email: randomUUID() + '@example.test', ownerName: 'Additional Admin' };
+    assert.equal((await request(endpoint, 'POST', existing, systemCookie)).status, 201);
+    const systemUpdated = await (await request('session', 'GET', undefined, systemCookie)).json();
+    assert.ok(systemUpdated.platform.access.some(m => m.email === existing.email && m.role === 'organization_admin'));
+    assert.equal(systemUpdated.platform.events.filter(e => e.action === 'Provisioned school administrator' && e.record === provision.email).length, 1);
+
+    const memberEndpoint = 'system/members/' + schoolWorkspace.session.uid;
+    assert.equal((await request(memberEndpoint, 'PATCH', { status: 'Revoked' }, systemCookie)).status, 200);
+    assert.equal((await request('session', 'GET', undefined, schoolCookie)).status, 403);
+    assert.equal((await request(memberEndpoint, 'PATCH', { status: 'Active' }, systemCookie)).status, 200);
+    assert.equal((await request('session', 'GET', undefined, schoolCookie)).status, 200);
+    assert.equal((await request(schoolEndpoint, 'PATCH', { status: 'suspended' }, systemCookie)).status, 400);
+    assert.equal((await request(schoolEndpoint, 'PATCH', { status: 'suspended', reason: 'Verification review in progress.' }, systemCookie)).status, 200);
+    const blocked = await request('session', 'GET', undefined, schoolCookie);
+    assert.equal(blocked.status, 403);
+    assert.match((await blocked.json()).error, /Verification review in progress/);
+    assert.equal((await request(schoolEndpoint, 'PATCH', { status: 'pending' }, systemCookie)).status, 200);
+    assert.equal((await request('session', 'GET', undefined, schoolCookie)).status, 200);
+
+    const allLgus = await db.collection('organizations').where('type', '==', 'lgu').get();
+    const used = new Set(allLgus.docs.map(doc => doc.data().jurisdictionId));
+    const location = cebu.locations.find(place => !used.has(place.id) && place.kind === 'municipality');
+    assert.ok(location, 'An unused municipality is required for this emulator test.');
+    const lguKey = randomUUID();
+    const lguDraft = { type: 'lgu', name: 'Test LGU ' + lguKey, displayName: lguKey,
+        ownerName: 'LGU Test Administrator', email: lguKey + '@example.test' };
+    const lguPath = 'system/organization-admins';
+    assert.equal((await request(lguPath, 'POST', lguDraft, systemCookie)).status, 400);
+    assert.equal((await request(lguPath, 'POST', { ...lguDraft, jurisdictionId: '0000000000' }, systemCookie)).status, 400);
+    const lguResponse = await request(lguPath, 'POST', { ...lguDraft, jurisdictionId: location.id }, systemCookie);
+    assert.equal(lguResponse.status, 201, await lguResponse.clone().text());
+    const lgu = await lguResponse.json();
+    const lguDoc = (await db.collection('organizations').doc(lgu.orgId).get()).data();
+    assert.equal(lguDoc.type, 'lgu');
+    assert.equal(lguDoc.jurisdictionId, location.id);
+    assert.equal(lguDoc.verificationStatus, 'pending');
+    assert.equal((await request(lguPath, 'POST', { ...lguDraft, name: 'Duplicate jurisdiction ' + lguKey,
+        email: randomUUID() + '@example.test', jurisdictionId: location.id }, systemCookie)).status, 409);
+    const lguReset = await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:resetPassword?key=demo-api-key', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ oobCode: new URL(lgu.setupLink).searchParams.get('oobCode'), newPassword })
+    });
+    assert.equal(lguReset.status, 200);
+    assert.equal((await request('session', 'POST', { email: lguDraft.email, password: newPassword })).status, 403);
+    assert.equal((await request('system/organizations/' + lgu.orgId, 'PATCH', { status: 'verified' }, systemCookie)).status, 200);
+    const lguLogin = await request('session', 'POST', { email: lguDraft.email, password: newPassword });
+    assert.equal(lguLogin.status, 200);
+    const lguWorkspace = await lguLogin.json();
+    assert.equal(lguWorkspace.session.role, 'lgu_admin');
+    assert.equal(lguWorkspace.organization.jurisdictionId, location.id);
+    const lguCookie = lguLogin.headers.get('set-cookie').split(';')[0];
+    assert.equal((await request('announcements', 'POST', draft, lguCookie)).status, 403);
+    assert.equal((await request(lguPath, 'POST', lguDraft, lguCookie)).status, 403);
+});

@@ -1,0 +1,485 @@
+{
+  "version": "PSGC-2026-Q3",
+  "source": "https://psa.gov.ph/classification/psgc/citimuni/0702200000 and https://psa.gov.ph/classification/psgc/hucs",
+  "checkedOn": "2026-11-26",
+  "license": "CC BY 4.0 (PSA)",
+  "locations": [
+    {
+      "id": "0702201000",
+      "name": "Alcantara",
+      "psgcName": "Alcantara",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702202000",
+      "name": "Alcoy",
+      "psgcName": "Alcoy",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702203000",
+      "name": "Alegria",
+      "psgcName": "Alegria",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702204000",
+      "name": "Aloguinsan",
+      "psgcName": "Aloguinsan",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702205000",
+      "name": "Argao",
+      "psgcName": "Argao",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702206000",
+      "name": "Asturias",
+      "psgcName": "Asturias",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702207000",
+      "name": "Badian",
+      "psgcName": "Badian",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702208000",
+      "name": "Balamban",
+      "psgcName": "Balamban",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702209000",
+      "name": "Bantayan",
+      "psgcName": "Bantayan",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702210000",
+      "name": "Barili",
+      "psgcName": "Barili",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702211000",
+      "name": "Bogo City",
+      "psgcName": "City of Bogo",
+      "kind": "city",
+      "classification": "component-city",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702212000",
+      "name": "Boljoon",
+      "psgcName": "Boljoon",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702213000",
+      "name": "Borbon",
+      "psgcName": "Borbon",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702214000",
+      "name": "Carcar City",
+      "psgcName": "City of Carcar",
+      "kind": "city",
+      "classification": "component-city",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702215000",
+      "name": "Carmen",
+      "psgcName": "Carmen",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702216000",
+      "name": "Catmon",
+      "psgcName": "Catmon",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0730600000",
+      "name": "Cebu City",
+      "psgcName": "City of Cebu",
+      "kind": "city",
+      "classification": "highly-urbanized",
+      "regionCode": "0700000000",
+      "provinceCode": null
+    },
+    {
+      "id": "0702218000",
+      "name": "Compostela",
+      "psgcName": "Compostela",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702219000",
+      "name": "Consolacion",
+      "psgcName": "Consolacion",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702220000",
+      "name": "Cordova",
+      "psgcName": "Cordova",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702221000",
+      "name": "Daanbantayan",
+      "psgcName": "Daanbantayan",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702222000",
+      "name": "Dalaguete",
+      "psgcName": "Dalaguete",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702223000",
+      "name": "Danao City",
+      "psgcName": "Danao City",
+      "kind": "city",
+      "classification": "component-city",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702224000",
+      "name": "Dumanjug",
+      "psgcName": "Dumanjug",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702225000",
+      "name": "Ginatilan",
+      "psgcName": "Ginatilan",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0731100000",
+      "name": "Lapu-Lapu City",
+      "psgcName": "City of Lapu-Lapu",
+      "kind": "city",
+      "classification": "highly-urbanized",
+      "regionCode": "0700000000",
+      "provinceCode": null
+    },
+    {
+      "id": "0702227000",
+      "name": "Liloan",
+      "psgcName": "Liloan",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702228000",
+      "name": "Madridejos",
+      "psgcName": "Madridejos",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702229000",
+      "name": "Malabuyoc",
+      "psgcName": "Malabuyoc",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0731300000",
+      "name": "Mandaue City",
+      "psgcName": "City of Mandaue",
+      "kind": "city",
+      "classification": "highly-urbanized",
+      "regionCode": "0700000000",
+      "provinceCode": null
+    },
+    {
+      "id": "0702231000",
+      "name": "Medellin",
+      "psgcName": "Medellin",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702232000",
+      "name": "Minglanilla",
+      "psgcName": "Minglanilla",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702233000",
+      "name": "Moalboal",
+      "psgcName": "Moalboal",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702234000",
+      "name": "Naga City",
+      "psgcName": "City of Naga",
+      "kind": "city",
+      "classification": "component-city",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702235000",
+      "name": "Oslob",
+      "psgcName": "Oslob",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702236000",
+      "name": "Pilar",
+      "psgcName": "Pilar",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702237000",
+      "name": "Pinamungajan",
+      "psgcName": "Pinamungajan",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702238000",
+      "name": "Poro",
+      "psgcName": "Poro",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702239000",
+      "name": "Ronda",
+      "psgcName": "Ronda",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702240000",
+      "name": "Samboan",
+      "psgcName": "Samboan",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702241000",
+      "name": "San Fernando",
+      "psgcName": "San Fernando",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702242000",
+      "name": "San Francisco",
+      "psgcName": "San Francisco",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702243000",
+      "name": "San Remigio",
+      "psgcName": "San Remigio",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702244000",
+      "name": "Santa Fe",
+      "psgcName": "Santa Fe",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702245000",
+      "name": "Santander",
+      "psgcName": "Santander",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702246000",
+      "name": "Sibonga",
+      "psgcName": "Sibonga",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702247000",
+      "name": "Sogod",
+      "psgcName": "Sogod",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702248000",
+      "name": "Tabogon",
+      "psgcName": "Tabogon",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702249000",
+      "name": "Tabuelan",
+      "psgcName": "Tabuelan",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702250000",
+      "name": "Talisay City",
+      "psgcName": "City of Talisay",
+      "kind": "city",
+      "classification": "component-city",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702251000",
+      "name": "Toledo City",
+      "psgcName": "City of Toledo",
+      "kind": "city",
+      "classification": "component-city",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702252000",
+      "name": "Tuburan",
+      "psgcName": "Tuburan",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    },
+    {
+      "id": "0702253000",
+      "name": "Tudela",
+      "psgcName": "Tudela",
+      "kind": "municipality",
+      "classification": "municipality",
+      "regionCode": "0700000000",
+      "provinceCode": "0702200000"
+    }
+  ]
+}

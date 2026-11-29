@@ -28,15 +28,18 @@ function ModalView() {
         <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" tabIndex={-1}>
     <div className="dialog-head">
                 <h2 id="dialog-title">{m.title}</h2>
-                <button className="icon-btn" onClick={close} aria-label="Close dialog">
+                <button className="icon-btn" onClick={close} aria-label="Close dialog" disabled={FIREBASE_ADMIN_ENABLED && ui.confirmBusy}>
                     <Icon name="close" size={18}/>
                 </button>
             </div>
     {m.type === 'confirm' && <>
                 <p className="modal-copy">{m.message}</p>
+                {m.requiresSuspensionReason && <AppField label="Suspension reason" value={ui.suspensionReason}
+                    onChange={value => { ui.suspensionReason = value; update(); }} required/>}
                 <div className="dialog-actions">
                     <Btn kind="secondary" onClick={close}>{m.safeLabel || 'Cancel'}</Btn>
-                    <Btn kind={m.destructive ? 'danger' : 'primary'} onClick={() => { m.action?.(); }}>
+                    <Btn kind={m.destructive ? 'danger' : 'primary'} onClick={() => { m.action?.(); }}
+                        disabled={m.requiresSuspensionReason && (!ui.suspensionReason.trim() || ui.suspensionReason.trim().length > 500)}>
                         {m.actionLabel || 'Confirm'}
                     </Btn>
                 </div>
@@ -83,31 +86,33 @@ function ModalView() {
                         {ui.editor.publishAt ? 'Scheduled for ' + displayDateTime(ui.editor.publishAt) : 'Immediately'}
                     </dd>
                 </div>
-    <div className="note-box">
+    {!FIREBASE_ADMIN_ENABLED && <div className="note-box">
                     <strong>Followers who may be notified: {db.organization.type === 'lgu' ? '—' : safeNumber(recipients(ui.editor))}</strong>
-                </div>
+                </div>}
     {overlaps(ui.editor).length > 0 && <div className="warning-box">This overlaps {overlaps(ui.editor).length} existing suspension{overlaps(ui.editor).length > 1 ? 's' : ''} for the selected scope and time. <button className="overlap-link" onClick={() => {
                     const other = overlaps(ui.editor)[0];
                     ui.modal = { type: 'detail', title: 'Overlapping announcement', noticeId: other.id };
                     update();
                 }}>Review existing notice</button></div>}
     <div className="dialog-actions">
-                    <Btn kind="secondary" onClick={close}>Keep editing</Btn>
-                    <Btn onClick={confirmReview}>
-                        {ui.editor.publishAt ? 'Save schedule' : 'Save announcement'}
+                    <Btn kind="secondary" onClick={close} disabled={FIREBASE_ADMIN_ENABLED && ui.confirmBusy}>Keep editing</Btn>
+                    <Btn onClick={confirmReview} disabled={FIREBASE_ADMIN_ENABLED && ui.confirmBusy}>
+                        {FIREBASE_ADMIN_ENABLED && ui.confirmBusy ? 'Saving…' : ui.editor.publishAt ? 'Save schedule' : 'Save announcement'}
                     </Btn>
                 </div>
             </>}
     {m.type === 'provision' && <>
                 <div className="dialog-summary">
                     <dt>Official organization name</dt>
-                    <dd>{ui.orgName}</dd>
+                    <dd>{ui.orgExistingId ? platform.organizations.find(o => o.id === ui.orgExistingId)?.name : ui.orgName}</dd>
+                    {!ui.orgExistingId && <>
                     <dt>Short name</dt>
                     <dd>{ui.orgShortName.trim()}</dd>
                     <dt>Type</dt>
                     <dd>{ui.orgType === 'lgu' ? 'LGU' : 'School / University'}</dd>
                     {ui.orgType === 'school' && <><dt>School type</dt><dd>{ui.orgSector === 'public' ? 'Public' : 'Private'}</dd></>}
                     {ui.orgType === 'lgu' && <><dt>City</dt><dd>{JURISDICTIONS.find(j => j.id === ui.orgJurisdiction)?.name}</dd></>}
+                    </>}
                     <dt>Administrator</dt>
                     <dd>{ui.orgOwner}</dd>
                     <dt>Email</dt>
@@ -115,7 +120,16 @@ function ModalView() {
                 </div>
                 <div className="dialog-actions">
                     <Btn kind="secondary" onClick={close}>Keep editing</Btn>
-                    <Btn onClick={commitOrganization}>{ui.orgEditId ? 'Save changes' : 'Create organization'}</Btn>
+                    <Btn onClick={commitOrganization} disabled={FIREBASE_ADMIN_ENABLED && ui.confirmBusy}>{FIREBASE_ADMIN_ENABLED ? (ui.confirmBusy ? 'Creating…' : 'Create account') : ui.orgEditId ? 'Save changes' : 'Create organization'}</Btn>
+                </div>
+            </>}
+    {m.type === 'setup-link' && <>
+                <p className="modal-copy">Share this link privately with the administrator so they can choose a password.</p>
+                <input className="field" aria-label="Password setup link" value={ui.schoolSetupLink} readOnly onFocus={(e: any) => e.target.select()}/>
+                <div className="dialog-actions">
+                    <Btn kind="secondary" onClick={close}>Done</Btn>
+                    <Btn onClick={() => { void navigator.clipboard.writeText(ui.schoolSetupLink).then(
+                        () => toast('Setup link copied.'), () => toast('Select and copy the link from the field.', 'error')); }}>Copy setup link</Btn>
                 </div>
             </>}
     {m.type === 'campus' && c && <>
