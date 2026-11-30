@@ -1,8 +1,19 @@
 const { locations, version } = require('./data/cebu_psgc_2026_09.json');
+const { locations: weatherLocations } = require('./data/cebu-weather-locations.json');
 
 const geography = new Map(locations.map(location => [location.id, location.name]));
 const schoolRoles = ['organization_owner', 'organization_admin'];
 const classTypes = ['Class suspension', 'Partial class suspension', 'Resumption'];
+
+function weatherCoordinates(campus) {
+    const { latitude, longitude, jurisdictionId } = campus.data();
+    if (Number.isFinite(latitude) && Math.abs(latitude) <= 90 &&
+        Number.isFinite(longitude) && Math.abs(longitude) <= 180) {
+        return { latitude, longitude };
+    }
+    const location = Object.hasOwn(weatherLocations, jurisdictionId) ? weatherLocations[jurisdictionId] : null;
+    return location ? { latitude: location.latitude, longitude: location.longitude } : {};
+}
 
 function campusRecord(doc) {
     const data = doc.data();
@@ -102,6 +113,7 @@ function createCampusDirectory({ db, RequestError, authorize, membership, levelI
                     campuses: campuses.docs.map(campus => {
                         const { id, name, city, jurisdictionId, levels } = campusRecord(campus);
                         return { id, name, city, ...(jurisdictionId ? { jurisdictionId } : {}),
+                            ...weatherCoordinates(campus),
                             levels: [...new Set((levels ?? []).filter(level => Object.hasOwn(levelIds, level)).map(level => levelIds[level]))], active: true };
                     }).filter(campus => campus.levels.length && campus.name && campus.city)
                 };
