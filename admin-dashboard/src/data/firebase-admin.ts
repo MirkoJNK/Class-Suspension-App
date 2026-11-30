@@ -53,6 +53,26 @@ async function refreshFirebasePlatform() {
     if ('platform' in data) platform = data.platform;
 }
 
+async function changeFirebaseCampus(id: string | undefined, method: 'POST' | 'PATCH' | 'DELETE', input: object) {
+    if (ui.confirmBusy) return;
+    ui.confirmBusy = true;
+    update();
+    try {
+        const { campus, event } = await adminRequest<{ campus: Campus; event: Activity }>(
+            id ? 'campuses/' + encodeURIComponent(id) : 'campuses', method, input);
+        db.campuses = id ? db.campuses.map(current => current.id === id ? campus : current) : [...db.campuses, campus];
+        db.events = [event, ...db.events];
+        ui.confirmBusy = false;
+        dismissModal();
+        toast(method === 'DELETE' ? 'Campus deleted.' : id ? 'Campus updated.' : 'Campus added.');
+    } catch (error) {
+        toast(error instanceof Error ? error.message : 'Could not save the campus.', 'error');
+    } finally {
+        ui.confirmBusy = false;
+        update();
+    }
+}
+
 async function provisionFirebaseOrganizationAdmin() {
     if (ui.confirmBusy) return;
     ui.confirmBusy = true;
@@ -127,31 +147,60 @@ async function signInWithFirebase() {
 
 let pendingPublication: { fingerprint: string; requestId: string } | null = null;
 
-async function publishFirebaseNotice(n: Notice) {
+async function publishFirebaseNotice(n: Notice, saveAsDraft = false) {
     update();
     try {
         const draft = {
             type: n.type, title: n.title, details: n.details,
             campusIds: n.campusIds, levels: n.levels, mode: n.mode,
             reason: n.reason, otherReason: n.otherReason,
-            effectiveFrom: n.effectiveFrom, effectiveUntil: n.effectiveUntil
+            effectiveFrom: n.effectiveFrom, effectiveUntil: n.effectiveUntil,
+            arrangement: n.arrangement, window: n.window, neutralResumption: n.neutralResumption,
+            jurisdictionId: n.jurisdictionId, schoolSectors: n.schoolSectors,
+            ...(saveAsDraft ? { draft: true } : n.publishAt ? { publishAt: n.publishAt } : {})
         };
-        const fingerprint = JSON.stringify(draft);
+        const editId = ui.editingId;
+        const fingerprint = JSON.stringify([editId, ui.editingVersion, draft]);
         if (pendingPublication?.fingerprint !== fingerprint) {
             pendingPublication = { fingerprint, requestId: window.crypto.randomUUID() };
         }
         const { notice, event } = await adminRequest<{ notice: Notice; event: Activity }>(
-            'announcements', 'POST', { ...draft, requestId: pendingPublication.requestId });
+            editId ? 'announcements/' + encodeURIComponent(editId) : 'announcements', editId ? 'PATCH' : 'POST',
+            { ...draft, requestId: pendingPublication.requestId, ...(editId ? { version: ui.editingVersion } : {}) });
         db.announcements = [notice, ...db.announcements.filter(item => item.id !== notice.id)];
         db.events = [event, ...db.events.filter(item => item.id !== event.id)];
         pendingPublication = null;
         ui.editorDirty = false;
+        ui.editingId = '';
+        ui.editingVersion = 0;
+        ui.editingLifecycle = '';
         ui.editor = blankEditor();
-        ui.tab = 'All';
+        ui.tab = saveAsDraft ? 'Draft' : notice.lifecycle === 'scheduled' ? 'Scheduled' : 'All';
         go('announcements', true);
-        toast('Announcement published.');
+        toast(saveAsDraft ? 'Draft saved.' : notice.lifecycle === 'scheduled' ? 'Announcement scheduled.' :
+            editId ? 'Announcement saved.' : 'Announcement published.');
     } catch (error) {
         toast(error instanceof Error ? error.message : 'Could not publish. Try again.', 'error');
+    } finally {
+        ui.confirmBusy = false;
+        update();
+    }
+}
+
+async function cancelFirebaseNotice(current: Notice) {
+    if (ui.confirmBusy) return;
+    ui.confirmBusy = true;
+    update();
+    try {
+        const { notice, event } = await adminRequest<{ notice: Notice; event: Activity }>(
+            'announcements/' + encodeURIComponent(current.id), 'DELETE', { version: current.version });
+        db.announcements = db.announcements.map(item => item.id === notice.id ? notice : item);
+        db.events = [event, ...db.events.filter(item => item.id !== event.id)];
+        ui.confirmBusy = false;
+        dismissModal();
+        toast('Announcement cancelled.');
+    } catch (error) {
+        toast(error instanceof Error ? error.message : 'Could not cancel the announcement.', 'error');
     } finally {
         ui.confirmBusy = false;
         update();

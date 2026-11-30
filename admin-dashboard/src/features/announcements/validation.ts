@@ -87,9 +87,7 @@ function validateEditor(n: Notice): Validation {
         v.details = 'Enter the official message.';
     if (n.details.length > 2000)
         v.details = 'Keep the message within 2,000 characters.';
-    if (FIREBASE_ADMIN_ENABLED) {
-        if (n.type !== 'General notice')
-            v.type = 'Choose General notice.';
+    if (FIREBASE_ADMIN_ENABLED && n.type === 'General notice') {
         if (!FIREBASE_NOTICE_REASONS.includes(n.reason))
             v.reason = 'Choose a valid reason.';
         else if (n.reason === 'Other' && !n.otherReason.trim())

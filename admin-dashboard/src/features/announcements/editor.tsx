@@ -65,17 +65,17 @@ function Editor() {
     <div className="form-group">
                     <label htmlFor="notice-type" className="form-label">Type *</label>
                     <select id="notice-type" className="select-field" value={n.type} onChange={(e: any) => changeNoticeType(e.target.value as NoticeType)}>
-                        {(FIREBASE_ADMIN_ENABLED ? ['General notice'] : NOTICE_TYPES).map(t => <option key={t}>{t}</option>)}
+                        {NOTICE_TYPES.map(t => <option key={t}>{t}</option>)}
                     </select>
                     {errs.type && <div className="form-error" role="alert">{errs.type}</div>}
                 </div>
     <AppField label="Title" value={n.title} onChange={x => editField('title', x)} placeholder="e.g. Classes suspended today" error={errs.title} required/>
-    {(FIREBASE_ADMIN_ENABLED || n.type !== 'General notice' && n.type !== 'Resumption') && <>
+    {(FIREBASE_ADMIN_ENABLED && n.type === 'General notice' || n.type !== 'General notice' && n.type !== 'Resumption') && <>
       <div className="form-group">
                         <label className="form-label" htmlFor="reason">Reason *</label>
                         <select className="select-field" id="reason" value={n.reason} onChange={(e: any) => editField('reason', e.target.value)}>
-                            {FIREBASE_ADMIN_ENABLED && <option value="">Choose a reason</option>}
-                            {(FIREBASE_ADMIN_ENABLED ? FIREBASE_NOTICE_REASONS : visibleReasons(n)).map(x => <option key={x}>{x}</option>)}
+                            {FIREBASE_ADMIN_ENABLED && n.type === 'General notice' && <option value="">Choose a reason</option>}
+                            {(FIREBASE_ADMIN_ENABLED && n.type === 'General notice' ? FIREBASE_NOTICE_REASONS : visibleReasons(n)).map(x => <option key={x}>{x}</option>)}
                         </select>
                         {errs.reason && <div className="form-error" role="alert">{errs.reason}</div>}
                     </div>
@@ -105,7 +105,7 @@ function Editor() {
                     </div>}
       {!!currentPeriod.from && !!currentPeriod.to && (!isPhtMidnight(currentPeriod.from) || !isPhtMidnight(currentPeriod.to) || (n.window === 'Whole day' && currentPeriod.to !== wholeDayPeriod(localPHT(currentPeriod.from).slice(0, 10)).to)) && <div className="warning-box">Legacy recorded period: {displayDateTime(currentPeriod.from)} – {displayDateTime(currentPeriod.to)}. Choose complete calendar days or select Partial class suspension if appropriate. <Btn kind="secondary" onClick={() => changeWholeDay(localPHT(currentPeriod.from).slice(0, 10) || manilaToday())}>Use whole day</Btn></div>}
     </>}
-    {FIREBASE_ADMIN_ENABLED && <div className="range-row">
+    {FIREBASE_ADMIN_ENABLED && n.type === 'General notice' && <div className="range-row">
         <AppField label="Effective from (PHT)" kind="datetime-local" updateOnInput value={localPHT(n.effectiveFrom)} onChange={x => {
             delete ui.validation.effective;
             editField('effectiveFrom', toISO(x));
@@ -123,13 +123,13 @@ function Editor() {
                 </>}
     {n.type === 'Resumption' && !timelessResumption(n) && <div className="warning-box">This legacy resumption has a recorded effective period. Converting it will resume classes on publication instead.<Btn kind="secondary" onClick={() => changeNoticeType('Resumption')}>Convert to publication-time resumption</Btn>{errs.effective && <div role="alert">{errs.effective}</div>}</div>}
     {timelessResumption(n) && (errs.effective || errs.arrangement) && <div className="form-error" role="alert">{errs.effective || errs.arrangement}</div>}
-    {!FIREBASE_ADMIN_ENABLED && <div className="form-group">
+    <div className="form-group">
                     <FormCheckbox checked={!!n.publishAt} label="Schedule publication" disabled={ui.editingLifecycle === 'published' || ui.editingLifecycle === 'scheduled'} onChange={checked => editField('publishAt', checked ? phtAt(1, 8) : '')}/>
                     {n.publishAt && <div className="subtle-top-gap">
-                        <p className="form-hint">Local schedule only. Automatic publication requires the backend.</p>
+                        <p className="form-hint">{FIREBASE_ADMIN_ENABLED ? 'Scheduled announcements publish while the local backend is running.' : 'Local schedule only. Automatic publication requires the backend.'}</p>
                         <AppField label="Publish on" kind="datetime-local" value={localPHT(n.publishAt)} onChange={x => editField('publishAt', toISO(x))} error={errs.publishAt}/>
                     </div>}
-                </div>}
+                </div>
    </section>
    <section className="panel padded scope-panel">
                 <h2 className="panel-title">Who it applies to</h2>
@@ -160,7 +160,7 @@ function Editor() {
                     {LEVELS.map(level => <FormCheckbox key={level} checked={n.levels.includes(level)} label={level} disabled={db.organization.type === 'school' && n.campusIds.length > 0 && !allowed.has(level)} onChange={() => toggleSelection('levels', level)}/>)}
                 </div>
                 {errs.levels && <div className="form-error" role="alert">{errs.levels}</div>}
-    {FIREBASE_ADMIN_ENABLED && <div className="form-group">
+    {FIREBASE_ADMIN_ENABLED && n.type === 'General notice' && <div className="form-group">
         <label htmlFor="delivery-mode" className="form-label">Delivery mode *</label>
         <select id="delivery-mode" className="select-field" value={n.mode} onChange={(e: any) => editField('mode', e.target.value)}>
             {Object.entries(FIREBASE_DELIVERY_MODES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -186,7 +186,7 @@ function Editor() {
     {db.organization.type === 'school' && isClassNotice(n) && n.campusIds.length > 0 && n.levels.length > 0 && policyDecisionFor(n).outcome !== 'ALLOW' && <div className="warning-box" role="status">{policyDecisionFor(n).message}</div>}
     {errs.policy && <div className="form-error" role="alert">{errs.policy}</div>}
     <div className="editor-actions">
-                    {!FIREBASE_ADMIN_ENABLED && (!ui.editingId || ui.editingLifecycle === 'draft') && <Btn kind="secondary" onClick={saveDraft}>Save draft</Btn>}
+                    {(!ui.editingId || ui.editingLifecycle === 'draft') && <Btn kind="secondary" onClick={saveDraft}>Save draft</Btn>}
                     <Btn onClick={previewReview}>{n.publishAt ? 'Review schedule' : 'Review announcement'}</Btn>
                 </div>
    </section>

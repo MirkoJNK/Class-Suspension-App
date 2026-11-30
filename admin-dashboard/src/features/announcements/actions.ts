@@ -19,14 +19,12 @@ function authorizedNoticeWriter(): boolean {
     return valid(platform) && valid(fresh) && (db.organization.type === 'lgu' ? session.role === 'lgu_admin' : ['organization_owner', 'organization_admin'].includes(session.role));
 }
 function allowedActions(n: Notice, at = Date.now()): readonly NoticeAction[] {
-    if (FIREBASE_ADMIN_ENABLED)
-        return ['View'];
     return n.orgId === db.organization.id && authorizedNoticeWriter() ? actionMatrix[noticeStatus(n, at)] : ['View'];
 }
 function canonicalNotice(id: string): Notice | undefined {
     const local = db.announcements.find(x => x.id === id && x.orgId === db.organization.id);
-    if (!local)
-        return undefined;
+    if (!local || FIREBASE_ADMIN_ENABLED)
+        return local;
     try {
         if (localStorage.getItem(ORG_KEY_PREFIX + db.organization.id) || db.organization.id === 'usc-preview' && localStorage.getItem(APP_KEY)) {
             const fresh = loadWorkspaceStore(db.organization.id).announcements.find(x => x.id === id);
@@ -40,6 +38,8 @@ function canonicalNotice(id: string): Notice | undefined {
     return local;
 }
 function workspaceCurrent(): boolean {
+    if (FIREBASE_ADMIN_ENABLED)
+        return true;
     try {
         if (!localStorage.getItem(ORG_KEY_PREFIX + db.organization.id) && !(db.organization.id === 'usc-preview' && localStorage.getItem(APP_KEY)))
             return true;
@@ -58,8 +58,6 @@ function writeAllowed(action: 'Edit' | 'Duplicate' | 'Cancel', id: string): Noti
     return current && allowedActions(current).includes(action) ? current : undefined;
 }
 function editorWriteAllowed(draft = false): boolean {
-    if (FIREBASE_ADMIN_ENABLED)
-        return authorizedNoticeWriter() && !draft && !ui.editingId && !ui.editor.id;
     if (!authorizedNoticeWriter())
         return false;
     if (!workspaceCurrent())
@@ -88,8 +86,10 @@ function startEditor(n?: Notice, duplicate = false) {
         n = current;
     }
     ui.editor = n ? cloneNotice(n) : blankEditor();
-    if (FIREBASE_ADMIN_ENABLED)
+    if (FIREBASE_ADMIN_ENABLED) {
         pendingPublication = null;
+        if (n?.lifecycle === 'published') ui.editor.publishAt = '';
+    }
     if (n && hasPeriod(n) && !['Whole day', 'Custom'].includes(ui.editor.window))
         ui.editor.window = 'Custom';
     if (duplicate && n) {
@@ -151,7 +151,7 @@ function changeNoticeType(type: NoticeType) {
         modelVersion: 4,
         neutralResumption: type === 'Resumption' ? true : undefined,
         arrangement,
-        mode: 'All',
+        mode: FIREBASE_ADMIN_ENABLED && type === 'General notice' ? 'both' : 'All',
         window: type === 'Class suspension' ? 'Whole day' : type === 'Partial class suspension' ? 'Custom' : '',
         effectiveFrom: period.from,
         effectiveUntil: period.to,
@@ -225,6 +225,8 @@ function toggleSelection(field: 'campusIds' | 'levels', id: string) {
     }
 }
 function saveDraft() {
+    if (FIREBASE_ADMIN_ENABLED && ui.confirmBusy)
+        return;
     if (!editorWriteAllowed(true)) {
         denyEditor();
         return;
@@ -250,6 +252,11 @@ function saveDraft() {
     if (n.type === 'Class suspension' && statusInterval(n).from && statusInterval(n).to && validateNewPeriod(n).effective) {
         ui.validation.effective = validateNewPeriod(n).effective;
         update();
+        return;
+    }
+    if (FIREBASE_ADMIN_ENABLED) {
+        ui.confirmBusy = true;
+        void publishFirebaseNotice(n, true);
         return;
     }
     n.orgId = db.organization.id;
@@ -535,6 +542,10 @@ function cancelAnnouncement(id: string, version?: number, org?: string): boolean
         dismissModal();
         toast('This announcement is no longer available to cancel.', 'error');
         return false;
+    }
+    if (FIREBASE_ADMIN_ENABLED) {
+        void cancelFirebaseNotice(current);
+        return true;
     }
     const now = new Date().toISOString();
     const copy = cloneNotice(current);

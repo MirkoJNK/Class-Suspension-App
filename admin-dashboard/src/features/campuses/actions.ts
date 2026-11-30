@@ -6,7 +6,7 @@ type CampusDeleteBlocker = {
     external: boolean;
 };
 function authorizedCampusManager(): boolean {
-    return isPreview() && db.organization.type === 'school' && session?.orgId === db.organization.id &&
+    return hasAdminWorkspace() && db.organization.type === 'school' && session?.orgId === db.organization.id &&
         (session.role === 'organization_owner' || session.role === 'organization_admin');
 }
 function campusDeleteBlocker(c: Campus, at = Date.now()): CampusDeleteBlocker | null {
@@ -58,7 +58,7 @@ function requestDeleteCampus(id: string) {
         toast('This campus is no longer available.', 'error');
         return;
     }
-    const blocker = campusDeleteBlocker(c);
+    const blocker = FIREBASE_ADMIN_ENABLED ? null : campusDeleteBlocker(c);
     ui.modalOrigin = typeof document !== 'undefined' && typeof HTMLElement !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (blocker) {
         showCampusDeleteBlocker(blocker);
@@ -80,6 +80,10 @@ function deleteCampus(id: string): boolean {
         dismissModal();
         toast('You cannot delete this campus.', 'error');
         return false;
+    }
+    if (FIREBASE_ADMIN_ENABLED) {
+        void changeFirebaseCampus(id, 'DELETE', {});
+        return true;
     }
     // Re-read the organization store so a deletion confirmed from an old dialog
     // cannot override a changed campus or a newly published school notice.
@@ -149,8 +153,12 @@ function deleteCampus(id: string): boolean {
     return true;
 }
 function addCampus(name: string, code: string, levels: string[], id?: string) {
-    if (!isPreview() || db.organization.type !== 'school' || !canonicalGeo(code))
+    if (!authorizedCampusManager() || !canonicalGeo(code))
         return;
+    if (FIREBASE_ADMIN_ENABLED) {
+        void changeFirebaseCampus(id, id ? 'PATCH' : 'POST', { name, jurisdictionId: code, levels });
+        return;
+    }
     const c = db.campuses.find(x => x.id === id);
     if (id && (!c || !c.active)) {
         toast('This campus is no longer available to edit.', 'error');

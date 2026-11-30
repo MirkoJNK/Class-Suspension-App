@@ -78,6 +78,91 @@ test('Firebase dashboard access, publication, and system administrator provision
     const restored = await (await request('session', 'GET', undefined, cookie)).json();
     assert.ok(restored.store.announcements.some(n => n.id === first.notice.id));
 
+    const publicRead = path => fetch(new URL(path, base));
+    const campusInput = { name: `Cebu campus ${randomUUID()}`, jurisdictionId: cebu.locations[0].id, levels: ['College'] };
+    assert.equal((await request('campuses', 'POST', campusInput)).status, 401);
+    const createdCampus = await request('campuses', 'POST', campusInput, cookie);
+    assert.equal(createdCampus.status, 201, await createdCampus.clone().text());
+    const { campus, event: campusEvent } = await createdCampus.json();
+    assert.equal(campus.jurisdictionId, campusInput.jurisdictionId);
+    assert.equal(campusEvent.actorUid, uid);
+    assert.equal((await request('campuses', 'POST', campusInput, cookie)).status, 409);
+    const campusPath = `campuses/${campus.id}`;
+    const updatedCampus = await request(campusPath, 'PATCH', { ...campusInput, name: `${campus.name} Main` }, cookie);
+    assert.equal(updatedCampus.status, 200);
+    const directory = await (await publicRead('/v1/schools')).json();
+    assert.deepEqual(directory.schools.find(s => s.id === orgId).campuses.find(c => c.id === campus.id).levels, ['college']);
+    const query = `?schoolId=${orgId}&campusId=${campus.id}&levelId=college`;
+    const status = await (await publicRead('/v1/student/status' + query)).json();
+    assert.equal(status.resolverApproved, true);
+    assert.ok(['waiting', 'ongoing'].includes(status.state));
+    const testNotice = { ...draft, requestId: randomUUID(), campusIds: [campus.id],
+        effectiveFrom: new Date(Date.now() - 60000).toISOString(), effectiveUntil: new Date(Date.now() + 3600000).toISOString() };
+    const draftNotice = await request('announcements', 'POST', { ...testNotice,
+        title: '', details: '', effectiveFrom: '', effectiveUntil: '', campusIds: [], levels: [], draft: true }, cookie);
+    assert.equal(draftNotice.status, 201, await draftNotice.clone().text());
+    const savedDraft = (await draftNotice.json()).notice;
+    const unpublishedFeed = await (await publicRead('/v1/student/announcements' + query)).json();
+    assert.ok(!unpublishedFeed.items.some(notice => notice.id === savedDraft.id));
+    const createdNotice = await request(`announcements/${savedDraft.id}`, 'PATCH', { ...testNotice, version: 1 }, cookie);
+    assert.equal(createdNotice.status, 200, await createdNotice.clone().text());
+    const { notice: scopedNotice } = await createdNotice.json();
+    const feed = await (await publicRead('/v1/student/announcements' + query)).json();
+    assert.equal(feed.officialScopeResolved, true);
+    assert.equal(feed.items.find(n => n.id === scopedNotice.id).announcementType, 'general_notice');
+    const noticePath = `announcements/${scopedNotice.id}`;
+    const edit = { ...testNotice, requestId: randomUUID(), title: 'Updated scoped announcement', version: 2 };
+    const edited = await request(noticePath, 'PATCH', edit, cookie);
+    assert.equal(edited.status, 200, await edited.clone().text());
+    const editedData = await edited.json();
+    assert.equal(editedData.notice.publishedAt, scopedNotice.publishedAt);
+    assert.equal(editedData.event.noticeVersion, 3);
+    assert.deepEqual(await (await request(noticePath, 'PATCH', edit, cookie)).json(), editedData);
+    assert.equal((await request(noticePath, 'DELETE', { version: 2 }, cookie)).status, 409);
+    assert.equal((await request(noticePath, 'DELETE', { version: 3 }, cookie)).status, 200);
+    const history = await (await publicRead('/v1/student/announcements' + query)).json();
+    assert.equal(history.items.find(n => n.id === scopedNotice.id).retracted, true);
+    const dueTime = Date.now() + 2200;
+    const scheduledResponse = await request('announcements', 'POST', {
+        ...testNotice, requestId: randomUUID(), publishAt: new Date(dueTime).toISOString()
+    }, cookie);
+    assert.equal(scheduledResponse.status, 201, await scheduledResponse.clone().text());
+    const { notice: scheduled } = await scheduledResponse.json();
+    assert.equal(scheduled.lifecycle, 'scheduled');
+    await handler.processDuePublications();
+    assert.equal((await org.collection('announcements').doc(scheduled.id).get()).get('notice.lifecycle'), 'scheduled');
+    await new Promise(resolve => setTimeout(resolve, Math.max(0, dueTime - Date.now() + 5)));
+    await Promise.all([handler.processDuePublications(), handler.processDuePublications()]);
+    const publishedAfterSchedule = (await org.collection('announcements').doc(scheduled.id).get()).get('notice');
+    assert.equal(publishedAfterSchedule.lifecycle, 'published');
+    assert.ok(Date.parse(publishedAfterSchedule.publishedAt) >= dueTime);
+    assert.equal(publishedAfterSchedule.version, 2);
+    const scheduledForCancellationResponse = await request('announcements', 'POST', {
+        ...testNotice, requestId: randomUUID(), publishAt: new Date(Date.now() + 60000).toISOString()
+    }, cookie);
+    assert.equal(scheduledForCancellationResponse.status, 201);
+    const { notice: scheduledForCancellation } = await scheduledForCancellationResponse.json();
+    assert.equal((await request(`announcements/${scheduledForCancellation.id}`, 'DELETE', { version: 1 }, cookie)).status, 200);
+    assert.equal((await db.collection('scheduledAnnouncements').doc(scheduledForCancellation.id).get()).exists, false);
+    const partialInput = { ...testNotice, type: 'Partial class suspension', mode: 'All', requestId: randomUUID() };
+    const partialPost = await request('announcements', 'POST', partialInput, cookie);
+    assert.equal(partialPost.status, 201, await partialPost.clone().text());
+    const { notice: partial } = await partialPost.json();
+    const partialStatus = await (await publicRead('/v1/student/status' + query)).json();
+    assert.equal(partialStatus.state, 'partial');
+    assert.equal(partialStatus.announcementId, partial.id);
+    assert.equal((await request('announcements', 'POST', { ...partialInput, requestId: randomUUID() }, cookie)).status, 409);
+    assert.equal((await request(campusPath, 'DELETE', {}, cookie)).status, 409);
+    const resumed = await request('announcements', 'POST', { ...partialInput, type: 'Resumption', requestId: randomUUID(),
+        reason: '', effectiveFrom: '', effectiveUntil: '', neutralResumption: true }, cookie);
+    assert.equal(resumed.status, 201, await resumed.clone().text());
+    const resumeStatus = await (await publicRead('/v1/student/status' + query)).json();
+    assert.equal(resumeStatus.state, 'ongoing');
+    assert.equal((await request(`announcements/${partial.id}`, 'DELETE', { version: 1 }, cookie)).status, 200);
+    assert.equal((await request(campusPath, 'DELETE', {}, cookie)).status, 200);
+    assert.equal((await org.collection('campuses').doc(campus.id).get()).data().active, false);
+    assert.equal((await publicRead('/v1/student/status' + query)).status, 404);
+
     const outsiderRead = await fetch('http://127.0.0.1:8080/v1/projects/' + projectId +
         '/databases/(default)/documents/organizations/' + orgId + '/announcements/' + first.notice.id);
     assert.equal(outsiderRead.status, 403);
@@ -225,5 +310,11 @@ test('Firebase dashboard access, publication, and system administrator provision
     assert.equal(lguWorkspace.organization.jurisdictionId, location.id);
     const lguCookie = lguLogin.headers.get('set-cookie').split(';')[0];
     assert.equal((await request('announcements', 'POST', draft, lguCookie)).status, 403);
+    const lguNotice = { ...draft, campusIds: [], schoolSectors: ['public'], jurisdictionId: location.id, requestId: randomUUID() };
+    const lguPublished = await request('announcements', 'POST', lguNotice, lguCookie);
+    assert.equal(lguPublished.status, 201, await lguPublished.clone().text());
+    const lguScope = (await lguPublished.json()).notice.scope;
+    assert.equal(lguScope.jurisdictionId, location.id);
+    assert.deepEqual(lguScope.schoolSectors, ['public']);
     assert.equal((await request(lguPath, 'POST', lguDraft, lguCookie)).status, 403);
 });

@@ -147,8 +147,8 @@ const systemRoutes = ['organizations', 'create-account', 'account-access'];
 function permittedRoutes() {
     if (FIREBASE_ADMIN_ENABLED)
         return session?.role === 'system_admin' ? systemRoutes :
-            session?.role === 'lgu_admin' ? ['overview', 'announcements', 'audit-log'] :
-            ['overview', 'new-announcement', 'announcements', 'audit-log'];
+            session?.role === 'lgu_admin' ? ['overview', 'new-announcement', 'announcements', 'audit-log'] :
+            ['overview', 'new-announcement', 'announcements', 'campuses', 'audit-log'];
     return session?.role === 'system_admin' ? systemRoutes : db.organization.type === 'lgu' ? lguRoutes : schoolRoutes;
 }
 function permitted(next: string) { return next === 'signin' || (hasAdminWorkspace() && permittedRoutes().includes(next)); }

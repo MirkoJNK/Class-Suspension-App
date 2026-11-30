@@ -3,6 +3,8 @@ const { getFirestore } = require('firebase-admin/firestore');
 const { createHash, createHmac, timingSafeEqual } = require('node:crypto');
 const { initializeApp } = require('firebase-admin/app');
 const { createSystemAdmin } = require('./system-admin.cjs');
+const { campusRecord, createCampusDirectory } = require('./campus-directory.cjs');
+const { createStudentApi } = require('./student-api.cjs');
 
 const SESSION_SECONDS = 3600;
 const MAX_FAILED_SIGN_INS = 5;
@@ -11,6 +13,10 @@ const COOKIE = '__session';
 const SCHOOL_ROLES = ['organization_owner', 'organization_admin'];
 const DELIVERY_MODES = ['face_to_face', 'online', 'both'];
 const NOTICE_REASONS = ['Typhoon signal', 'Heavy rain', 'Flooding', 'Power interruption', 'Transport strike', 'Holiday', 'Other'];
+const INTERVAL_TYPES = ['General notice', 'Class suspension', 'Partial class suspension'];
+const NOTICE_TYPES = [...INTERVAL_TYPES, 'Resumption', 'Emergency', 'Weather advisory'];
+const CLASS_TYPES = ['Class suspension', 'Partial class suspension', 'Resumption'];
+const PHT_MIDNIGHT = /T16:00:00\.000Z$/;
 const LEVEL_IDS = {
     'Pre-school': 'preschool',
     Elementary: 'elementary',
@@ -81,38 +87,62 @@ function isUtcInstant(value) {
 }
 
 function parseAnnouncement(input) {
-    const { requestId, title, details, campusIds, levels, mode, reason, otherReason, effectiveFrom, effectiveUntil } = input;
-    if (input.type !== 'General notice' || input.publishAt) {
-        throw new RequestError(400, 'This workspace currently supports immediate general notices.');
+    const { requestId, type, title, details, campusIds, levels, mode, reason, otherReason, effectiveFrom, effectiveUntil,
+        arrangement, window, schoolSectors, jurisdictionId, neutralResumption } = input;
+    const draft = input.draft === true;
+    const publishAt = input.publishAt || '';
+    if (!NOTICE_TYPES.includes(type) || publishAt && (draft || !isUtcInstant(publishAt))) {
+        throw new RequestError(400, 'Choose a supported announcement type and a valid publication time.');
     }
     if (typeof requestId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(requestId)) {
         throw new RequestError(400, 'Invalid publication request.');
     }
-    if (typeof title !== 'string' || !title.trim() ||
-        typeof details !== 'string' || !details.trim() || details.length > 2000) {
+    if (typeof title !== 'string' || title.length > 240 || typeof details !== 'string' || details.length > 2000 ||
+        !draft && (!title.trim() || !details.trim())) {
         throw new RequestError(400, 'Enter a title and a message up to 2,000 characters.');
     }
-    if (!scopedIds(campusIds) || !campusIds.every(isRecordId) ||
-        !scopedIds(levels) || !levels.every(level => typeof level === 'string' && Object.hasOwn(LEVEL_IDS, level))) {
+    if (!Array.isArray(campusIds) || new Set(campusIds).size !== campusIds.length || !campusIds.every(isRecordId) ||
+        !Array.isArray(levels) || !draft && !scopedIds(levels) || new Set(levels).size !== levels.length ||
+        !levels.every(level => typeof level === 'string' && Object.hasOwn(LEVEL_IDS, level))) {
         throw new RequestError(400, 'Choose valid campuses and education levels.');
     }
-    if (!DELIVERY_MODES.includes(mode)) {
-        throw new RequestError(400, 'Choose face-to-face, online, or both.');
+    if (type === 'General notice' ? !DELIVERY_MODES.includes(mode) : mode !== 'All') {
+        throw new RequestError(400, 'Choose a valid delivery scope.');
     }
-    if (!NOTICE_REASONS.includes(reason) ||
-        (reason === 'Other' && (typeof otherReason !== 'string' || !otherReason.trim()))) {
+    const reasons = type === 'Weather advisory' ? ['Typhoon signal', 'Heavy rain', 'Flooding', 'Other'] : NOTICE_REASONS;
+    if ((type === 'Resumption' ? !!reason : (!draft || reason) && !reasons.includes(reason)) ||
+        (reason === 'Other' && (typeof otherReason !== 'string' || !draft && !otherReason.trim() || otherReason.length > 500))) {
         throw new RequestError(400, 'Choose a valid reason. Enter a reason when selecting Other.');
     }
-    if (!isUtcInstant(effectiveFrom) || !isUtcInstant(effectiveUntil)) {
-        throw new RequestError(400, 'Enter a valid effective start and end in UTC.');
+    if (INTERVAL_TYPES.includes(type)) {
+        if ((!draft || effectiveFrom) && !isUtcInstant(effectiveFrom) || (!draft || effectiveUntil) && !isUtcInstant(effectiveUntil)) {
+            throw new RequestError(400, 'Enter a valid effective start and end in UTC.');
+        }
+        if (effectiveFrom && effectiveUntil && effectiveUntil <= effectiveFrom) throw new RequestError(400, 'End time must be after start time.');
+    } else if (effectiveFrom || effectiveUntil) {
+        throw new RequestError(400, 'This announcement type uses its publication time.');
     }
-    if (effectiveUntil <= effectiveFrom) {
-        throw new RequestError(400, 'End time must be after start time.');
+    if (type === 'Class suspension') {
+        if (!['full_suspension', 'online_asynchronous', 'online_synchronous'].includes(arrangement) ||
+            !['Whole day', 'Custom'].includes(window) || effectiveFrom && !PHT_MIDNIGHT.test(effectiveFrom) ||
+            effectiveUntil && !PHT_MIDNIGHT.test(effectiveUntil) ||
+            window === 'Whole day' && effectiveFrom && effectiveUntil && Date.parse(effectiveUntil) - Date.parse(effectiveFrom) !== 86400000) {
+            throw new RequestError(400, 'Choose a class arrangement and whole Philippine calendar days.');
+        }
+    } else if (arrangement != null || type === 'Resumption' && neutralResumption !== true) {
+        throw new RequestError(400, 'This announcement type requires a neutral arrangement.');
+    }
+    const sectors = schoolSectors ?? [];
+    if (!Array.isArray(sectors) || new Set(sectors).size !== sectors.length || sectors.some(s => !['public', 'private'].includes(s))) {
+        throw new RequestError(400, 'Choose valid school types.');
     }
     return {
-        requestId, title: title.trim(), details: details.trim(), campusIds: [...campusIds].sort(),
-        levels: [...levels].sort(), mode, reason, otherReason: reason === 'Other' ? otherReason.trim() : '',
-        effectiveFrom, effectiveUntil
+        requestId, type, title: title.trim() || 'Untitled draft', details: details.trim(), campusIds: [...campusIds].sort(),
+        levels: [...levels].sort(), mode, reason: reason || '', otherReason: reason === 'Other' ? otherReason.trim() : '',
+        effectiveFrom: effectiveFrom || '', effectiveUntil: effectiveUntil || '',
+        ...(arrangement ? { arrangement, window } : {}), ...(type === 'Resumption' ? { neutralResumption: true } : {}),
+        schoolSectors: [...sectors].sort(), jurisdictionId: jurisdictionId || '',
+        ...(draft ? { draft } : {}), ...(publishAt ? { publishAt } : {})
     };
 }
 
@@ -127,6 +157,9 @@ function createAdminApi({ projectId, authEmulatorHost, webApiKey, sessionSecret 
     const auth = getAuth(app);
     const db = getFirestore(app);
     const system = createSystemAdmin({ db, auth, RequestError });
+    const directory = createCampusDirectory({ db, RequestError, authorize, membership, levelIds: LEVEL_IDS });
+    const student = createStudentApi({ db, RequestError, levelIds: LEVEL_IDS, isRecordId });
+    const schedules = db.collection('scheduledAnnouncements');
     const digest = (purpose, value) => createHmac('sha256', sessionSecret).update(purpose + ':' + value).digest();
     const sessionCookie = (value, maxAge) => [
         COOKIE + '=' + value, 'Path=/api/admin', 'HttpOnly', 'SameSite=Strict',
@@ -207,6 +240,7 @@ function createAdminApi({ projectId, authEmulatorHost, webApiKey, sessionSecret 
                 displayName: org.displayName || org.name,
                 type: org.type,
                 ...(org.jurisdictionId ? { jurisdictionId: org.jurisdictionId } : {}),
+                ...(['public', 'private'].includes(org.schoolSector) ? { schoolSector: org.schoolSector } : {}),
                 verified: true, status: 'verified', accountStatus: 'active', verificationStatus: 'verified'
             };
             return {
@@ -218,10 +252,7 @@ function createAdminApi({ projectId, authEmulatorHost, webApiKey, sessionSecret 
                 store: {
                     version: 1,
                     organization: { ...organization, isPreview: false },
-                    campuses: campuses.docs.map(doc => {
-                        const c = doc.data();
-                        return { id: doc.id, name: c.name, city: c.city, levels: c.levels, active: c.active === true, followers: 0 };
-                    }),
+                    campuses: campuses.docs.map(campusRecord),
                     announcements: announcements.docs.map(doc => doc.data().notice),
                     events: events.docs.map(doc => doc.data()),
                     members: [],
@@ -279,56 +310,191 @@ function createAdminApi({ projectId, authEmulatorHost, webApiKey, sessionSecret 
         return result.idToken;
     }
 
-    async function publish(identity, input) {
-        const data = parseAnnouncement(input);
-        const fingerprint = createHash('sha256').update(JSON.stringify(data)).digest('hex');
-        const id = 'notice_' + createHash('sha256').update(identity.uid + ':' + data.requestId).digest('hex');
+    async function publish(identity, input, existingId, cancel = false, job = null) {
+        const expected = input.version;
+        if (existingId && (!Number.isSafeInteger(expected) || expected < 1)) {
+            throw new RequestError(400, 'Refresh the announcement and try again.');
+        }
+        const data = cancel ? null : parseAnnouncement(input);
+        const fingerprint = data && createHash('sha256').update(JSON.stringify(data)).digest('hex');
+        let legacyFingerprint;
+        if (data?.type === 'General notice' && !data.draft && !data.publishAt && !data.jurisdictionId && !data.schoolSectors.length) {
+            const { requestId, title, details, campusIds, levels, mode, reason, otherReason, effectiveFrom, effectiveUntil } = data;
+            legacyFingerprint = createHash('sha256').update(JSON.stringify({ requestId, title, details,
+                campusIds, levels, mode, reason, otherReason, effectiveFrom, effectiveUntil })).digest('hex');
+        }
+        const id = existingId || 'notice_' + createHash('sha256').update(identity.uid + ':' + data.requestId).digest('hex');
         return db.runTransaction(async tx => {
             const member = await membership(tx, identity);
-            if (!SCHOOL_ROLES.includes(member?.role))
-                throw new RequestError(403, 'Only school administrators can publish a general notice here.');
-            const { ref } = await authorize(tx, member);
+            const { ref, org } = await authorize(tx, member);
+            if (job && job.orgId !== ref.id) throw new RequestError(403, 'The original organization is unavailable.');
             const noticeRef = ref.collection('announcements').doc(id);
             const existing = (await tx.get(noticeRef)).data();
-            const eventRef = ref.collection('audit').doc(id + '_v1');
-            if (existing) {
-                if (existing.requestFingerprint !== fingerprint) {
+            const firstEvent = ref.collection('audit').doc(id + '_v1');
+            if (existing && !existingId) {
+                if (existing.requestFingerprint !== fingerprint && (!legacyFingerprint || existing.requestFingerprint !== legacyFingerprint)) {
                     throw new RequestError(409, 'This publication request was already used.');
                 }
-                return { notice: existing.notice, event: (await tx.get(eventRef)).data() };
+                return existing.originalResult || { notice: existing.notice, event: (await tx.get(firstEvent)).data() };
             }
-            const campuses = await tx.getAll(...data.campusIds.map(id => ref.collection('campuses').doc(id)));
-            const records = campuses.map(doc => doc.data());
-            if (records.some(c => c?.active !== true || !Array.isArray(c.levels)) ||
-                data.levels.some(level => !records.some(c => c.levels.includes(level))) ||
-                records.some(c => !data.levels.some(level => c.levels.includes(level)))) {
-                throw new RequestError(400, 'Choose active campuses that offer the selected education levels.');
-            }
+            const previous = existing?.notice;
+            const version = existingId ? expected + 1 : 1;
+            const eventRef = ref.collection('audit').doc(id + '_v' + version);
+            const jobRef = schedules.doc(id);
             const now = new Date().toISOString();
-            const notice = {
-                id, orgId: ref.id, title: data.title, type: 'General notice',
+            if (job) {
+                const current = (await tx.get(jobRef)).data();
+                if (current?.version !== job.version || current.dueAt !== job.dueAt || current.dueAt > Date.now()) return null;
+            }
+            if (existingId) {
+                if (!previous) throw new RequestError(404, 'This announcement is unavailable.');
+                const mutation = existing.lastChange;
+                if (mutation?.version === version && mutation.actorUid === identity.uid &&
+                    mutation.fingerprint === fingerprint) {
+                    return { notice: previous, event: (await tx.get(eventRef)).data() };
+                }
+                const editable = previous.lifecycle === 'draft' ? !cancel : previous.lifecycle === 'published' &&
+                    previous.type !== 'Resumption' && (!data || data.type === previous.type && !data.draft) &&
+                    (!previous.effectiveUntil || previous.effectiveUntil > now);
+                const scheduledEdit = previous.lifecycle === 'scheduled' &&
+                    (job || cancel || data.publishAt && !data.draft);
+                if ((!editable && !scheduledEdit) || previous.version !== expected ||
+                    previous.lifecycle === 'published' && data?.publishAt || job && previous.lifecycle !== 'scheduled') {
+                    throw new RequestError(409, 'This announcement changed or is no longer editable. Refresh and try again.');
+                }
+            }
+            if (data?.publishAt && (data.publishAt <= now || data.effectiveUntil && data.publishAt >= data.effectiveUntil)) {
+                throw new RequestError(400, 'Schedule publication in the future, before the effective period ends.');
+            }
+            if (job && data.effectiveUntil && data.effectiveUntil <= now) {
+                throw new RequestError(409, 'The effective period ended before publication.');
+            }
+            if (data && org.type === 'school') {
+                if (data.jurisdictionId || data.schoolSectors.length || !data.draft && !data.campusIds.length) {
+                    throw new RequestError(400, 'Choose campuses belonging to your school.');
+                }
+                const campuses = data.campusIds.length ? await tx.getAll(...data.campusIds.map(id => ref.collection('campuses').doc(id))) : [];
+                const records = campuses.map(doc => doc.data());
+                if (records.some(c => c?.active !== true || !Array.isArray(c.levels)) ||
+                    !data.draft && (data.levels.some(level => !records.some(c => c.levels.includes(level))) ||
+                    records.some(c => !data.levels.some(level => c.levels.includes(level))))) {
+                    throw new RequestError(400, 'Choose active campuses that offer the selected education levels.');
+                }
+            }
+            if (data && org.type === 'lgu') {
+                if (data.campusIds.length || !org.jurisdictionId || data.jurisdictionId !== org.jurisdictionId) {
+                    throw new RequestError(403, 'Only your authorized city or municipality can be targeted.');
+                }
+                if (!data.schoolSectors.length) throw new RequestError(400, 'Choose valid school types.');
+            }
+            if (data && !data.draft && CLASS_TYPES.includes(data.type) && data.type !== 'Resumption') {
+                const published = await tx.get(ref.collection('announcements').where('notice.lifecycle', '==', 'published'));
+                const conflict = published.docs.some(doc => {
+                    const notice = doc.get('notice');
+                    const coverage = org.type === 'school' ? notice.campusIds : notice.schoolSectors;
+                    const proposedCoverage = org.type === 'school' ? data.campusIds : data.schoolSectors;
+                    return doc.id !== id && CLASS_TYPES.includes(notice.type) && notice.effectiveFrom < data.effectiveUntil &&
+                        data.effectiveFrom < notice.effectiveUntil && notice.levels?.some(level => data.levels.includes(level)) &&
+                        coverage?.some(target => proposedCoverage.includes(target));
+                });
+                if (conflict) throw new RequestError(409, 'An existing class announcement overlaps this scope and time. Edit it first.');
+            }
+            const state = cancel ? (previous.type === 'Emergency' && previous.lifecycle === 'published' ? 'resolved' : 'cancelled') :
+                data.draft ? 'draft' : data.publishAt ? 'scheduled' : 'published';
+            const action = { cancelled: 'Cancelled', resolved: 'Resolved', draft: 'Saved draft', scheduled: 'Scheduled',
+                published: previous?.lifecycle === 'published' ? 'Updated' : 'Posted' }[state];
+            const notice = cancel ? { ...previous, lifecycle: state } : {
+                id, orgId: ref.id, title: data.title, type: data.type,
                 details: data.details, reason: data.reason, otherReason: data.otherReason, sourceUrl: '',
                 campusIds: data.campusIds, levels: data.levels, mode: data.mode,
-                scope: { kind: 'school', organizationId: ref.id, campusIds: data.campusIds,
+                ...(org.type === 'lgu' ? { jurisdictionId: org.jurisdictionId, schoolSectors: data.schoolSectors } : {}),
+                scope: { kind: org.type, organizationId: ref.id,
+                    ...(org.type === 'lgu' ? { jurisdictionId: org.jurisdictionId, schoolSectors: data.schoolSectors } : { campusIds: data.campusIds }),
                     levelIds: data.levels.map(level => LEVEL_IDS[level]), deliveryMode: data.mode },
-                window: 'Custom', effectiveFrom: data.effectiveFrom, effectiveUntil: data.effectiveUntil, publishAt: '',
-                createdAt: now, updatedAt: now, publishedAt: now,
-                modelVersion: 4, lifecycle: 'published', version: 1,
-                revisions: [{ version: 1, at: now, actor: member.name, summary: 'Posted', details: data.details }]
+                ...(data.arrangement ? { arrangement: data.arrangement } : {}),
+                ...(data.neutralResumption ? { neutralResumption: true, ...(state === 'published' ? { statusEventAt: now } : {}) } : {}),
+                window: data.window || (INTERVAL_TYPES.includes(data.type) ? 'Custom' : ''),
+                effectiveFrom: data.effectiveFrom, effectiveUntil: data.effectiveUntil,
+                publishAt: data.publishAt || (job || previous?.lifecycle === 'published' ? previous.publishAt : ''),
+                createdAt: previous?.createdAt || now, publishedAt: state === 'published' ? previous?.publishedAt || now : '',
+                modelVersion: 4, lifecycle: state
             };
+            Object.assign(notice, { updatedAt: now, version, revisions: [...(previous?.revisions ?? []), {
+                version, at: now, actor: member.name, summary: action, details: notice.details,
+                ...(previous ? { previousSnapshot: {
+                    title: previous.title, reason: previous.reason, otherReason: previous.otherReason,
+                    type: previous.type, mode: previous.mode, window: previous.window, scope: previous.scope,
+                    effectiveFrom: previous.effectiveFrom, effectiveUntil: previous.effectiveUntil,
+                    publishedAt: previous.publishedAt, modelVersion: previous.modelVersion
+                } } : {})
+            }] });
             const event = {
-                id: eventRef.id, at: now, actor: member.name, actorUid: identity.uid, action: 'Posted',
-                record: data.title, recordId: id, announcementType: notice.type, noticeVersion: 1
+                id: eventRef.id, at: now, actor: member.name, actorUid: identity.uid, action,
+                record: notice.title, recordId: id, announcementType: notice.type, noticeVersion: version
             };
-            tx.create(noticeRef, { notice, requestFingerprint: fingerprint, createdAt: now });
+            if (existingId) tx.update(noticeRef, { notice, lastChange: { version, actorUid: identity.uid, fingerprint },
+                ...(existing.originalResult ? {} : { originalResult: { notice: previous, event: (await tx.get(firstEvent)).data() } }) });
+            else tx.create(noticeRef, { notice, requestFingerprint: fingerprint, createdAt: now });
+            if (state === 'scheduled') tx.set(jobRef, { orgId: ref.id, actorUid: identity.uid, version,
+                dueAt: Date.parse(data.publishAt), input: { ...data, publishAt: '' } });
+            else if (previous?.lifecycle === 'scheduled') tx.delete(jobRef);
             tx.create(eventRef, event);
             return { notice, event };
         });
     }
 
-    return async (req, res) => {
+    async function processDuePublications() {
+        const due = await schedules.where('dueAt', '<=', Date.now()).orderBy('dueAt').limit(20).get();
+        for (const scheduled of due.docs) {
+            const job = scheduled.data();
+            try {
+                const user = await auth.getUser(job.actorUid);
+                if (user.disabled) throw new RequestError(403, 'The scheduling account has been disabled.');
+                await publish({ uid: user.uid }, { ...job.input, version: job.version }, scheduled.id, false, job);
+            } catch (error) {
+                if (!(error instanceof RequestError) && error.code !== 'auth/user-not-found') throw error;
+                await db.runTransaction(async tx => {
+                    const ref = db.collection('organizations').doc(job.orgId);
+                    const noticeRef = ref.collection('announcements').doc(scheduled.id);
+                    const [currentJob, currentNotice] = await tx.getAll(scheduled.ref, noticeRef);
+                    if (currentJob.get('version') !== job.version) return;
+                    const notice = currentNotice.get('notice');
+                    if (notice?.lifecycle === 'scheduled' && notice.version === job.version) {
+                        const at = new Date().toISOString();
+                        const version = notice.version + 1;
+                        const eventRef = ref.collection('audit').doc(scheduled.id + '_v' + version);
+                        const action = 'Scheduled publication failed';
+                        const details = error instanceof RequestError ? error.message : 'The scheduling account no longer exists.';
+                        tx.update(noticeRef, { notice: { ...notice, version, lifecycle: 'cancelled', updatedAt: at,
+                            revisions: [...notice.revisions, { version, at, actor: 'System', summary: action, details }] } });
+                        tx.create(eventRef, { id: eventRef.id, at, actor: 'System', actorUid: job.actorUid, action,
+                            record: notice.title, recordId: notice.id, announcementType: notice.type, noticeVersion: version });
+                    }
+                    tx.delete(scheduled.ref);
+                });
+            }
+        }
+    }
+
+    const handler = async (req, res) => {
         try {
-            const path = new URL(req.url, 'http://localhost').pathname;
+            const url = new URL(req.url, 'http://localhost');
+            const path = url.pathname;
+            if (req.method === 'GET' && ['/v1/schools', '/v1/student/status', '/v1/student/announcements'].includes(path)) {
+                res.setHeader('Access-Control-Allow-Origin', '*');
+                return json(res, 200, path === '/v1/schools' ? await directory.list() : await student.respond(url));
+            }
+            const campus = /^\/api\/admin\/campuses(?:\/([A-Za-z0-9_-]{1,128}))?$/.exec(path);
+            if (campus && (campus[1] ? ['PATCH', 'DELETE'].includes(req.method) : req.method === 'POST')) {
+                const identity = await verify(sessionToken(req));
+                const result = await directory.change(identity, campus[1], await readJson(req), req.method === 'DELETE');
+                return json(res, campus[1] ? 200 : 201, result);
+            }
+            const announcement = /^\/api\/admin\/announcements\/([A-Za-z0-9_-]{1,128})$/.exec(path);
+            if (announcement && ['PATCH', 'DELETE'].includes(req.method)) {
+                const identity = await verify(sessionToken(req));
+                return json(res, 200, await publish(identity, await readJson(req), announcement[1], req.method === 'DELETE'));
+            }
             if (path === '/api/admin/session' && req.method === 'POST') {
                 const idToken = await signIn(await readJson(req));
                 const data = await workspace(await verify(idToken), true);
@@ -364,6 +530,8 @@ function createAdminApi({ projectId, authEmulatorHost, webApiKey, sessionSecret 
             return json(res, 503, { error: 'The workspace is unavailable. Try again.' });
         }
     };
+    handler.processDuePublications = processDuePublications;
+    return handler;
 }
 
 module.exports = { createAdminApi };

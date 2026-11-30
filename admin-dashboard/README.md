@@ -6,6 +6,8 @@ Web administration frontend for school, LGU and system administrator workflows. 
 
 For email and password sign-in, follow [Test the Firebase web workflow locally](#test-the-firebase-web-workflow-locally). The default development command serves the Firebase-connected dashboard on port 5173.
 
+To run the dashboard locally against a real Firestore database, see [Cloud Firestore with a local dashboard](../functions/README.md#cloud-firestore-with-a-local-dashboard).
+
 To open the fixture preview, install Node.js (18 or newer; Node 22 recommended), open this folder in a terminal, and run:
 
 ```sh
@@ -77,6 +79,6 @@ Open [the local Firebase dashboard](http://localhost:5173/). Sign in with the de
 
 With the emulators running, run `node --test functions/test/web-backend.test.cjs` from the repository root for the API integration test. Test data disappears when the emulators stop unless you export it.
 
-The Firebase workflow currently covers school administrator sign-in, campus and level loading, immediate general notices, and audit records. Cloud deployment requires a Blaze project, the Firebase web API key as `RTG_FIREBASE_WEB_API_KEY`, and same-origin routing of `/api/admin/**` to the Singapore `adminApi` function. Enable `window.__RTG_FIREBASE_ADMIN__` before the dashboard bundle in that deployment. Provision verified school organizations, campuses, and administrator memberships through a trusted admin workflow. Keep direct Firestore access denied.
+The Firebase workflow covers administrator sign-in, school campus management, school and LGU announcements, and audit records. The local server dispatches scheduled announcements while it runs. Cloud deployment requires a Blaze project, the Firebase web API key as `RTG_FIREBASE_WEB_API_KEY`, and same-origin routing of `/api/admin/**` to the Singapore `adminApi` function. Enable `window.__RTG_FIREBASE_ADMIN__` before the dashboard bundle in that deployment. Keep direct Firestore access denied.
 
 See [Backend integration](docs/backend-integration.md) for the remaining backend work, including scheduling, notification delivery, and the class-status resolver.

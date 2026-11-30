@@ -6,7 +6,12 @@ const vm = require('node:vm');
 const code = fs.readFileSync(path.join(__dirname, '../dist/app.js'), 'utf8');
 function env(role = 'school') {
     const local = new Map(), session = new Map();
-    const context = { Date, Intl, URL, console, Math, Number, Array, Object, Set, Map, String, JSON, Blob, crypto: require('node:crypto').webcrypto,
+    // Keep fixed-date fixtures editable even after their effective period has passed in real time.
+    class FixtureDate extends Date {
+        constructor(...args) { super(...(args.length ? args : [FixtureDate.now()])); }
+        static now() { return Date.parse('2026-11-26T00:00:00.000Z'); }
+    }
+    const context = { Date: FixtureDate, Intl, URL, console, Math, Number, Array, Object, Set, Map, String, JSON, Blob, crypto: require('node:crypto').webcrypto,
         location: { hash: '#/signin' }, document: { getElementById: () => ({}), querySelector: () => null }, scrollTo() { }, addEventListener() { },
         setTimeout, clearTimeout, localStorage: { getItem: k => local.get(k) || null, setItem: (k, v) => local.set(k, v) }, sessionStorage: { getItem: k => session.get(k) || null, setItem: (k, v) => session.set(k, v) },
         React: { createElement: () => null, Fragment: () => null }, ReactDOM: { render: () => null }, __RTG_DEV_MODE__: true };

@@ -12,6 +12,13 @@ const configuredDirectoryApiBaseUrl =
 const requestedPreviewSchools =
     bool.fromEnvironment('READY_TO_GO_PREVIEW_SCHOOLS', defaultValue: false);
 
+bool isAllowedApiBase(Uri base) {
+  if (base.host.isEmpty || base.userInfo.isNotEmpty) return false;
+  if (base.scheme == 'https') return true;
+  return kDebugMode && base.scheme == 'http' &&
+      const {'localhost', '127.0.0.1', '::1'}.contains(base.host);
+}
+
 bool get previewSchoolsEnabled =>
     kDebugMode &&
     (requestedPreviewSchools ||
