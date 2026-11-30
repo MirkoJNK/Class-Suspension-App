@@ -18,7 +18,12 @@ function loadCloudOptions() {
     if (!webApiKey) {
         throw new Error('Set RTG_FIREBASE_WEB_API_KEY to that project’s Firebase web API key in functions/.env.local-cloud.');
     }
-    return { projectId, webApiKey, sessionSecret: process.env.RTG_ADMIN_SESSION_SECRET };
+    const cutoff = process.env.RTG_PUSH_START_AT?.trim();
+    const pushStartAt = cutoff ? Date.parse(cutoff) : undefined;
+    if (cutoff && (!Number.isFinite(pushStartAt) || new Date(pushStartAt).toISOString() !== cutoff)) {
+        throw new Error('Set RTG_PUSH_START_AT to a UTC ISO timestamp with milliseconds, or leave it unset.');
+    }
+    return { projectId, webApiKey, pushStartAt, sessionSecret: process.env.RTG_ADMIN_SESSION_SECRET };
 }
 
 async function checkCloudAccess() {

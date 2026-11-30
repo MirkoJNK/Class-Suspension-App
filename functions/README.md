@@ -101,7 +101,38 @@ registration owner from the Firebase token. A `DELETE` with the same Authorizati
 header and device token removes that account's registration. The server event and
 registration collections are accessible only through the trusted backend.
 
-Web and Android clients can register devices and receive targeted Firebase
-test notifications. The automatic delivery worker, receipt tracking, recipient
-preview and iOS integration remain pending. Deployment-specific scheduling,
-government agency provisioning and student account synchronization also remain pending.
+#### Automatic Android delivery
+
+The local cloud server can process this queue without deploying a Cloud Function.
+The server credential needs the `cloudmessaging.messages.create` permission.
+On Ready to Go, grant **Firebase Cloud Messaging API Admin**
+(`roles/firebasecloudmessaging.admin`) to the backend service account.
+[FCM IAM roles](https://docs.cloud.google.com/iam/docs/roles-permissions/firebasecloudmessaging)
+
+To enable automatic delivery, use `node -p "new Date().toISOString()"` to get
+a UTC timestamp. Add that value as `RTG_PUSH_START_AT` in
+`functions/.env.local-cloud` and restart `npm --prefix admin-dashboard run dev:cloud`.
+Keep the same timestamp across routine restarts so pending deliveries can resume.
+Newly committed events from that timestamp can send to eligible registered
+Android devices while the server is running. Leaving the setting unset disables
+automatic sending. The cutoff applies to the announcement commit, so a queued
+historical publication does not become eligible just because a server starts.
+
+School targeting uses the same verified school, campus and level matching as
+the student feed. LGU targeting uses its verified jurisdiction, school sector
+and education levels. Published updates can reach both current and former
+affected campuses. General notices use the class notification preference.
+Emergency alerts use Android's high-priority emergency channel and bypass
+in-app category mutes. Android notification permissions still apply.
+
+Firestore records one delivery job per event and matching Android registration
+in `pushDeliveries`. Transient FCM responses can retry up to three times with
+backoff and `Retry-After`. Delivery expires at the effective end for published
+notices or after 24 hours, whichever comes first. Cancellation and resolution
+messages have a 24-hour delivery window. A superseded revision stops sending.
+FCM acceptance and uncertain submission are tracked separately. Missing
+receipt evidence does not cause a retry.
+
+Web and Android clients can also receive targeted Firebase test notifications.
+Automatic web and iOS delivery, announcement deep links, confirmed-device
+receipt tracking and the dashboard recipient preview remain pending.

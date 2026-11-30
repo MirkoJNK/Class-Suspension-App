@@ -5,7 +5,7 @@
   "scripts": {
     "seed": "node scripts/seed-emulators.cjs",
     "dev": "node scripts/serve-emulator.cjs",
-    "test": "node --test test/web-backend.test.cjs"
+    "test": "node --test --test-concurrency=1 test/web-backend.test.cjs test/android-push-worker.test.cjs"
   },
   "engines": { "node": "22" },
   "dependencies": {

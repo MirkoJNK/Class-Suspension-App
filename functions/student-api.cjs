@@ -7,21 +7,28 @@ const dateTime = value => typeof value === 'string' && Number.isFinite(Date.pars
 const listContains = (list, item) => Array.isArray(list) && list.includes(item);
 const verified = org => org?.accountStatus === 'active' && org.verificationStatus === 'verified';
 
+function matchesNoticeScope(scope, publisher, selection) {
+    if (!listContains(scope?.levelIds, selection.levelId)) return false;
+    const { org, id } = publisher;
+    const { schoolId, campusId, school, campus } = selection;
+    if (org.type === 'school') {
+        return id === schoolId && scope.kind === 'school' && scope.organizationId === id &&
+            listContains(scope.campusIds, campusId);
+    }
+    return org.type === 'lgu' && scope.kind === 'lgu' && Boolean(campus.jurisdictionId) &&
+        org.jurisdictionId === campus.jurisdictionId && scope.jurisdictionId === campus.jurisdictionId &&
+        ['public', 'private'].includes(school.schoolSector) && listContains(scope.schoolSectors, school.schoolSector);
+}
+
 function toStudentNotice(notice, publisher, selection, now) {
-    const { schoolId, campusId, levelId, school, campus } = selection;
+    const { campus } = selection;
     const { org, id } = publisher;
     const scope = notice?.scope;
     const type = Object.hasOwn(noticeTypes, notice?.type) ? noticeTypes[notice.type] : null;
     if (!type || notice.orgId !== id || !['published', 'cancelled', 'retracted', 'resolved'].includes(notice.lifecycle) ||
         !dateTime(notice.publishedAt) || Date.parse(notice.publishedAt) > now ||
-        !listContains(scope?.levelIds, levelId)) return null;
+        !matchesNoticeScope(scope, publisher, selection)) return null;
     const isSchool = org.type === 'school';
-    if (isSchool) {
-        if (id !== schoolId || scope.kind !== 'school' || scope.organizationId !== id ||
-            !listContains(scope.campusIds, campusId)) return null;
-    } else if (org.type !== 'lgu' || scope.kind !== 'lgu' || !campus.jurisdictionId ||
-        org.jurisdictionId !== campus.jurisdictionId || scope.jurisdictionId !== campus.jurisdictionId ||
-        !['public', 'private'].includes(school.schoolSector) || !listContains(scope.schoolSectors, school.schoolSector)) return null;
     if (![notice.id, notice.title, notice.details, org.name].every(value => typeof value === 'string' && value.trim())) return null;
     const from = notice.classEffectiveFrom || notice.effectiveFrom;
     const to = notice.classEffectiveUntil || notice.effectiveUntil;
@@ -128,4 +135,4 @@ function createStudentApi({ db, RequestError, levelIds, isRecordId }) {
     return { respond };
 }
 
-module.exports = { createStudentApi };
+module.exports = { createStudentApi, matchesNoticeScope, verified };

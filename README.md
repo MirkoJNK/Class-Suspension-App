@@ -95,7 +95,8 @@ maintainer. Choose **Ready to Go Demo University → Demo Main Campus → Colleg
 enable **Class notifications**, and allow notifications when Android prompts.
 The app registers that device in live Firestore. A project maintainer can
 target the registered demo device using **Send test message** in Firebase
-Messaging. School announcements are queued for future automatic delivery.
+Messaging. The optional Android delivery worker can also send notifications from
+new announcements. [Enable automatic Android delivery](functions/README.md#automatic-android-delivery).
 [Firebase's Android test instructions](https://firebase.google.com/docs/cloud-messaging/flutter/get-started#send_a_test_notification_message)
 
 The Android client JSON and generated Flutter configuration are local files.

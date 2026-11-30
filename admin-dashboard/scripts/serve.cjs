@@ -10,6 +10,23 @@ const firebaseMode = emulatorMode || cloudMode;
 const port = Number(process.env.PORT || (cloudMode ? 5176 : emulatorMode ? 5173 : 5175));
 const serverLabel = cloudMode ? 'Cloud Firebase' : emulatorMode ? 'Firebase emulator' : 'preview';
 let adminApi;
+function runPeriodically(run, label, interval) {
+    let running = false;
+    const tick = async () => {
+        if (running) return;
+        running = true;
+        try {
+            await run();
+        } catch (error) {
+            console.error(label + ' failed:', error.code || error.name);
+        } finally {
+            running = false;
+        }
+    };
+    setInterval(tick, interval).unref();
+    void tick();
+}
+
 const server = http.createServer((req, res) => {
     const pathname = decodeURIComponent(new URL(req.url || '/', 'http://127.0.0.1').pathname);
     if (pathname.startsWith('/api/') || pathname.startsWith('/v1/')) {
@@ -73,20 +90,11 @@ async function start() {
     server.listen(port, '127.0.0.1', () => {
         console.log('Ready to Go Admin ' + serverLabel + ': http://localhost:' + port);
         if (!adminApi) return;
-        let processing = false;
-        const dispatch = async () => {
-            if (processing) return;
-            processing = true;
-            try {
-                await adminApi.processDuePublications();
-            } catch (error) {
-                console.error('Scheduled publication check failed:', error.code || error.name);
-            } finally {
-                processing = false;
-            }
-        };
-        setInterval(dispatch, 20000).unref();
-        void dispatch();
+        runPeriodically(adminApi.processDuePublications, 'Scheduled publication check', 20000);
+        if (adminApi.processAndroidPush) {
+            console.log('Android push worker enabled for new announcements.');
+            runPeriodically(adminApi.processAndroidPush, 'Android push', 10000);
+        }
     });
 }
 

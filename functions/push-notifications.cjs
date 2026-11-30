@@ -1,6 +1,7 @@
 const { createHash } = require('node:crypto');
 
 const categoryByType = {
+    'General notice': 'suspensions',
     'Class suspension': 'suspensions',
     'Partial class suspension': 'suspensions',
     Resumption: 'suspensions',
@@ -83,14 +84,24 @@ function createPushNotifications({ db, RequestError, levelIds, isRecordId }) {
         if (!published && !(wasPublished && ['cancelled', 'retracted', 'resolved'].includes(notice.lifecycle))) return;
         const category = categoryByType[notice.type] ?? null;
         const eventId = key(`${notice.orgId}/${notice.id}/${notice.version}`);
+        const priorScopes = new Map();
+        if (wasPublished) {
+            for (const revision of previous.revisions ?? []) {
+                const snapshot = revision.previousSnapshot;
+                if (snapshot?.publishedAt && snapshot.scope) {
+                    priorScopes.set(JSON.stringify(snapshot.scope), snapshot.scope);
+                }
+            }
+        }
         tx.create(events.doc(eventId), {
             announcementId: notice.id, organizationId: notice.orgId, organizationName,
             title: notice.title, announcementType: notice.type, version: notice.version,
             lifecycle: notice.lifecycle, action, category, committedAt: notice.updatedAt,
             currentScope: published ? notice.scope : null,
             previousScope: wasPublished ? previous.scope ?? null : null,
+            priorScopes: [...priorScopes.values()],
             effectiveFrom: notice.effectiveFrom || null, effectiveUntil: notice.effectiveUntil || null,
-            state: 'pending'
+            state: 'pending', dispatchAt: Date.parse(notice.updatedAt)
         });
     }
 

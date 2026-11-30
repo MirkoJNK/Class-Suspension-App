@@ -7,6 +7,7 @@ const { campusRecord, createCampusDirectory } = require('./campus-directory.cjs'
 const { createStudentApi } = require('./student-api.cjs');
 const { createCoAdmins } = require('./co-admins.cjs');
 const { createPushNotifications } = require('./push-notifications.cjs');
+const { createAndroidPushWorker, createFcmSender } = require('./android-push-worker.cjs');
 
 const SESSION_SECONDS = 3600;
 const MAX_FAILED_SIGN_INS = 5;
@@ -149,7 +150,7 @@ function parseAnnouncement(input) {
     };
 }
 
-function createAdminApi({ projectId, authEmulatorHost, webApiKey, sessionSecret }) {
+function createAdminApi({ projectId, authEmulatorHost, webApiKey, sessionSecret, pushStartAt }) {
     if (authEmulatorHost === '127.0.0.1:9099' && projectId === 'demo-ready-to-go') {
         sessionSecret ||= 'ready-to-go-local-emulator-session-key';
     }
@@ -566,6 +567,12 @@ function createAdminApi({ projectId, authEmulatorHost, webApiKey, sessionSecret 
         }
     };
     handler.processDuePublications = processDuePublications;
+    if (!authEmulatorHost && Number.isFinite(pushStartAt)) {
+        handler.processAndroidPush = createAndroidPushWorker({
+            db, startAt: pushStartAt, levelIds: LEVEL_IDS,
+            send: createFcmSender({ projectId, credential: app.options.credential })
+        });
+    }
     return handler;
 }
 
