@@ -1,4 +1,8 @@
 function saveInvite() {
+    if (FIREBASE_ADMIN_ENABLED) {
+        void changeFirebaseCoAdmin('invite');
+        return;
+    }
     if (!isPreview() || !session || session.role === 'system_admin')
         return;
     const email = ui.inviteEmail.trim().toLowerCase();

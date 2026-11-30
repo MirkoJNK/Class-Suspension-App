@@ -31,7 +31,7 @@ class HomeHttpDataSource implements HomeDataSource {
     if (_base.isEmpty) throw HomeDataUnavailable(section);
     try {
       final base = Uri.parse(_base);
-      if (base.scheme != 'https' || base.host.isEmpty) {
+      if (!isAllowedApiBase(base)) {
         throw HomeDataUnavailable(section);
       }
       final root = base.path.endsWith('/')

@@ -672,9 +672,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (index == 2) _campusWeather.ensureFresh();
     if (index == 0) _loadFollows();
     if (_pages.hasClients) {
-      _pages.animateToPage(index, duration: readyReduceMotion(context)
-        ? Duration.zero : const Duration(milliseconds: 310),
-        curve: Curves.easeOutCubic);
+      if (readyReduceMotion(context)) {
+        _pages.jumpToPage(index);
+      } else {
+        _pages.animateToPage(index, duration: const Duration(milliseconds: 310),
+          curve: Curves.easeOutCubic);
+      }
     }
   }
 

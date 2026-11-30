@@ -4,14 +4,18 @@ Web administration frontend for school, LGU and system administrator workflows. 
 
 ## Run locally
 
-Install Node.js (18 or newer; Node 22 recommended), open this folder in a terminal, and run:
+For email and password sign-in, follow [Test the Firebase web workflow locally](#test-the-firebase-web-workflow-locally). The default development command serves the Firebase-connected dashboard on port 5173.
+
+To run the dashboard locally against a real Firestore database, see [Cloud Firestore with a local dashboard](../functions/README.md#cloud-firestore-with-a-local-dashboard).
+
+To open the fixture preview, install Node.js (18 or newer; Node 22 recommended), open this folder in a terminal, and run:
 
 ```sh
 npm ci
-npm run dev
+npm run dev:preview
 ```
 
-Open `http://localhost:5173`. The development server compiles the source before starting and enables local role fixtures. These fixtures are not real authentication or official announcements. To use a different port, set `PORT` in your shell.
+Open [the fixture preview](http://localhost:5175/) and choose a role under **Local design review**. To use a different port, set `PORT` in your shell.
 
 For a build without development fixtures, serve the compiled files without the development flag (`RTG_DISABLE_DEV_FIXTURES=1` for the supplied local server). A real authentication service is required to enter the production workspace.
 
@@ -52,4 +56,29 @@ npm run build
 
 ## Backend handover
 
-Start with [Backend integration](docs/backend-integration.md). The source is a local frontend: server-side identity and permissions, publication, scheduling, notification delivery, immutable audit events and synchronization still need integration. Do not deploy the fixture sign-in or treat local storage as trusted data.
+### Test the Firebase web workflow locally
+
+Use Node 22 and Java 17 or newer. The commands use the isolated Firebase demo project and loopback emulators.
+
+From the repository root:
+
+```powershell
+npm ci --prefix functions
+npm ci --prefix admin-dashboard
+npx --yes firebase-tools@14.12.1 emulators:start --project demo-ready-to-go --only auth,firestore
+```
+
+From a second terminal at the repository root:
+
+```powershell
+node functions/scripts/seed-emulators.cjs
+npm --prefix admin-dashboard run dev
+```
+
+Open [the local Firebase dashboard](http://localhost:5173/). Sign in with the demo account printed by the seed script, open **New announcement**, and fill in the title, message, reason, Philippine-time effective range, delivery mode, campus, and education level. **Main Campus** and **College** are available in the demo data. Review and save the notice. Refresh the announcements page and open **Audit log** to check that both records persist.
+
+With the emulators running, run `node --test functions/test/web-backend.test.cjs` from the repository root for the API integration test. Test data disappears when the emulators stop unless you export it.
+
+The Firebase workflow covers administrator sign-in, school campus management, school and LGU announcements, and audit records. The local server dispatches scheduled announcements while it runs. Cloud deployment requires a Blaze project, the Firebase web API key as `RTG_FIREBASE_WEB_API_KEY`, and same-origin routing of `/api/admin/**` to the Singapore `adminApi` function. Enable `window.__RTG_FIREBASE_ADMIN__` before the dashboard bundle in that deployment. Keep direct Firestore access denied.
+
+See [Backend integration](docs/backend-integration.md) for the remaining backend work, including scheduling, notification delivery, and the class-status resolver.

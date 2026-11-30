@@ -19,6 +19,13 @@ function NoticePeriodDetails({ n, reviewing = false }: {
     n: Notice;
     reviewing?: boolean;
 }) {
+    if (FIREBASE_ADMIN_ENABLED && n.type === 'General notice')
+        return <>
+            <dt>Reason</dt><dd>{n.reason === 'Other' ? n.otherReason : n.reason}</dd>
+            <dt>Delivery mode</dt><dd>{FIREBASE_DELIVERY_MODES[n.mode]}</dd>
+            <dt>Effective from</dt><dd>{displayDateTime(n.effectiveFrom)}</dd>
+            <dt>Effective until</dt><dd>{displayDateTime(n.effectiveUntil)}</dd>
+        </>;
     if (!isClassNotice(n))
         return null;
     const period = statusInterval(n);
@@ -63,11 +70,12 @@ function Editor() {
                     {errs.type && <div className="form-error" role="alert">{errs.type}</div>}
                 </div>
     <AppField label="Title" value={n.title} onChange={x => editField('title', x)} placeholder="e.g. Classes suspended today" error={errs.title} required/>
-    {n.type !== 'General notice' && n.type !== 'Resumption' && <>
+    {(FIREBASE_ADMIN_ENABLED && n.type === 'General notice' || n.type !== 'General notice' && n.type !== 'Resumption') && <>
       <div className="form-group">
                         <label className="form-label" htmlFor="reason">Reason *</label>
                         <select className="select-field" id="reason" value={n.reason} onChange={(e: any) => editField('reason', e.target.value)}>
-                            {visibleReasons(n).map(x => <option key={x}>{x}</option>)}
+                            {FIREBASE_ADMIN_ENABLED && n.type === 'General notice' && <option value="">Choose a reason</option>}
+                            {(FIREBASE_ADMIN_ENABLED && n.type === 'General notice' ? FIREBASE_NOTICE_REASONS : visibleReasons(n)).map(x => <option key={x}>{x}</option>)}
                         </select>
                         {errs.reason && <div className="form-error" role="alert">{errs.reason}</div>}
                     </div>
@@ -97,6 +105,16 @@ function Editor() {
                     </div>}
       {!!currentPeriod.from && !!currentPeriod.to && (!isPhtMidnight(currentPeriod.from) || !isPhtMidnight(currentPeriod.to) || (n.window === 'Whole day' && currentPeriod.to !== wholeDayPeriod(localPHT(currentPeriod.from).slice(0, 10)).to)) && <div className="warning-box">Legacy recorded period: {displayDateTime(currentPeriod.from)} – {displayDateTime(currentPeriod.to)}. Choose complete calendar days or select Partial class suspension if appropriate. <Btn kind="secondary" onClick={() => changeWholeDay(localPHT(currentPeriod.from).slice(0, 10) || manilaToday())}>Use whole day</Btn></div>}
     </>}
+    {FIREBASE_ADMIN_ENABLED && n.type === 'General notice' && <div className="range-row">
+        <AppField label="Effective from (PHT)" kind="datetime-local" updateOnInput value={localPHT(n.effectiveFrom)} onChange={x => {
+            delete ui.validation.effective;
+            editField('effectiveFrom', toISO(x));
+        }} error={errs.effective} required/>
+        <AppField label="Effective until (PHT)" kind="datetime-local" updateOnInput value={localPHT(n.effectiveUntil)} onChange={x => {
+            delete ui.validation.effective;
+            editField('effectiveUntil', toISO(x));
+        }} required/>
+    </div>}
     {isPartial(n) && <>
                     <div className="range-row">
                         <AppField label="Effective from" kind="datetime-local" value={localPHT(currentPeriod.from)} onChange={x => changeEffective('effectiveFrom', x)} error={errs.effective} required/>
@@ -108,7 +126,7 @@ function Editor() {
     <div className="form-group">
                     <FormCheckbox checked={!!n.publishAt} label="Schedule publication" disabled={ui.editingLifecycle === 'published' || ui.editingLifecycle === 'scheduled'} onChange={checked => editField('publishAt', checked ? phtAt(1, 8) : '')}/>
                     {n.publishAt && <div className="subtle-top-gap">
-                        <p className="form-hint">Local schedule only. Automatic publication requires the backend.</p>
+                        <p className="form-hint">{FIREBASE_ADMIN_ENABLED ? 'Scheduled announcements publish while the local backend is running.' : 'Local schedule only. Automatic publication requires the backend.'}</p>
                         <AppField label="Publish on" kind="datetime-local" value={localPHT(n.publishAt)} onChange={x => editField('publishAt', toISO(x))} error={errs.publishAt}/>
                     </div>}
                 </div>
@@ -142,6 +160,13 @@ function Editor() {
                     {LEVELS.map(level => <FormCheckbox key={level} checked={n.levels.includes(level)} label={level} disabled={db.organization.type === 'school' && n.campusIds.length > 0 && !allowed.has(level)} onChange={() => toggleSelection('levels', level)}/>)}
                 </div>
                 {errs.levels && <div className="form-error" role="alert">{errs.levels}</div>}
+    {FIREBASE_ADMIN_ENABLED && n.type === 'General notice' && <div className="form-group">
+        <label htmlFor="delivery-mode" className="form-label">Delivery mode *</label>
+        <select id="delivery-mode" className="select-field" value={n.mode} onChange={(e: any) => editField('mode', e.target.value)}>
+            {Object.entries(FIREBASE_DELIVERY_MODES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+        {errs.mode && <div className="form-error" role="alert">{errs.mode}</div>}
+    </div>}
     {n.type === 'Class suspension' && <>
                     <div className="scope-subheading" id="arrangement-label">Class arrangement</div>
                     <div className="radio-stack" role="radiogroup" aria-labelledby="arrangement-label">
@@ -152,12 +177,12 @@ function Editor() {
                     </div>
                     {errs.arrangement && <div className="form-error" role="alert">{errs.arrangement}</div>}
                 </>}
-    <div className="recipient-box">
+    {!FIREBASE_ADMIN_ENABLED && <div className="recipient-box">
                     <div className="stat-label">Followers who may be notified</div>
                     <div className="value">
                         {db.organization.type === 'lgu' ? '—' : n.campusIds.length && n.levels.length ? safeNumber(recipients(n)) : '—'}
                     </div>
-                </div>
+                </div>}
     {db.organization.type === 'school' && isClassNotice(n) && n.campusIds.length > 0 && n.levels.length > 0 && policyDecisionFor(n).outcome !== 'ALLOW' && <div className="warning-box" role="status">{policyDecisionFor(n).message}</div>}
     {errs.policy && <div className="form-error" role="alert">{errs.policy}</div>}
     <div className="editor-actions">

@@ -36,7 +36,7 @@ class SchoolDirectory {
     if (_apiUrl.trim().isEmpty) throw const DirectoryUnavailable();
     try {
       final base = Uri.parse(_apiUrl);
-      if (base.scheme != 'https') throw const DirectoryUnavailable();
+      if (!isAllowedApiBase(base)) throw const DirectoryUnavailable();
       final path = '${base.path.replaceFirst(RegExp(r"/$"), "")}/v1/schools';
       final uri = base.replace(path: path, query: null, fragment: null);
       final response =

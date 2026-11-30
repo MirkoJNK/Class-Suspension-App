@@ -27,6 +27,7 @@
     "src/domain/authority.ts",
     "src/domain/conflicts.ts",
     "src/state/navigation.tsx",
+    "src/data/firebase-admin.ts",
     "src/features/announcements/actions.ts",
     "src/features/campuses/actions.ts",
     "src/features/audit/export.ts",

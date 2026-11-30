@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import '../config/preview_mode.dart';
 import '../domain/setup_selection.dart';
 import 'school_directory.dart';
 
@@ -53,7 +54,7 @@ class StatusRepository {
     if (_apiUrl.isEmpty) throw const StatusUnavailable();
     try {
       final base = Uri.parse(_apiUrl);
-      if (base.scheme != 'https') throw const StatusUnavailable();
+      if (!isAllowedApiBase(base)) throw const StatusUnavailable();
       final path = '${base.path.replaceFirst(RegExp(r"/$"), "")}/v1/student/status';
       final uri = base.replace(path: path, queryParameters: {
         'schoolId': profile.schoolId,

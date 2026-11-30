@@ -1,4 +1,4 @@
-function AppField({ label, value, onChange, kind = 'text', placeholder = '', error = '', required = false, disabled = false }: {
+function AppField({ label, value, onChange, kind = 'text', placeholder = '', error = '', required = false, disabled = false, updateOnInput = false }: {
     label: string;
     value: string;
     onChange: (value: string) => void;
@@ -7,11 +7,13 @@ function AppField({ label, value, onChange, kind = 'text', placeholder = '', err
     error?: string;
     required?: boolean;
     disabled?: boolean;
+    updateOnInput?: boolean;
 }) {
     const id = label.toLowerCase().replace(/[^a-z]/g, '_');
+    const updateValue = (e: any) => onChange(e.target.value);
     return <div className="form-group">
         <label className="form-label" htmlFor={id}>{label}{required ? ' *' : ''}</label>
-        <input id={id} className={'field ' + (error ? 'invalid' : '')} type={kind} value={value} placeholder={placeholder} onChange={(e: any) => onChange(e.target.value)} aria-invalid={!!error} aria-describedby={error ? id + '_error' : undefined} disabled={disabled}/>
+        <input id={id} className={'field ' + (error ? 'invalid' : '')} type={kind} value={value} placeholder={placeholder} onChange={updateOnInput ? undefined : updateValue} onInput={updateOnInput ? updateValue : undefined} aria-invalid={!!error} aria-describedby={error ? id + '_error' : undefined} disabled={disabled}/>
         {error && <div className="form-error" id={id + '_error'} role="alert">{error}</div>}
     </div>;
 }

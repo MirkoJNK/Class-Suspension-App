@@ -3,20 +3,20 @@ function blankEditor(): Notice {
         id: '',
         orgId: db.organization.id,
         title: '',
-        type: 'Class suspension',
-        reason: 'Heavy rain',
+        type: FIREBASE_ADMIN_ENABLED ? 'General notice' : 'Class suspension',
+        reason: FIREBASE_ADMIN_ENABLED ? '' : 'Heavy rain',
         otherReason: '',
         details: '',
         campusIds: [],
         jurisdictionId: db.organization.type === 'lgu' ? db.organization.jurisdictionId : undefined,
         levels: [],
-        mode: 'All',
-        arrangement: 'online_asynchronous',
-        window: 'Whole day',
-        effectiveFrom: wholeDayPeriod(manilaToday()).from,
-        effectiveUntil: wholeDayPeriod(manilaToday()).to,
-        classEffectiveFrom: wholeDayPeriod(manilaToday()).from,
-        classEffectiveUntil: wholeDayPeriod(manilaToday()).to,
+        mode: FIREBASE_ADMIN_ENABLED ? 'both' : 'All',
+        arrangement: FIREBASE_ADMIN_ENABLED ? undefined : 'online_asynchronous',
+        window: FIREBASE_ADMIN_ENABLED ? 'Custom' : 'Whole day',
+        effectiveFrom: FIREBASE_ADMIN_ENABLED ? '' : wholeDayPeriod(manilaToday()).from,
+        effectiveUntil: FIREBASE_ADMIN_ENABLED ? '' : wholeDayPeriod(manilaToday()).to,
+        classEffectiveFrom: FIREBASE_ADMIN_ENABLED ? undefined : wholeDayPeriod(manilaToday()).from,
+        classEffectiveUntil: FIREBASE_ADMIN_ENABLED ? undefined : wholeDayPeriod(manilaToday()).to,
         modelVersion: 4,
         schoolSectors: db.organization.type === 'lgu' ? ['public', 'private'] : undefined,
         sourceUrl: '',
@@ -87,7 +87,19 @@ function validateEditor(n: Notice): Validation {
         v.details = 'Enter the official message.';
     if (n.details.length > 2000)
         v.details = 'Keep the message within 2,000 characters.';
-    if (n.type !== 'General notice' && n.type !== 'Resumption') {
+    if (FIREBASE_ADMIN_ENABLED && n.type === 'General notice') {
+        if (!FIREBASE_NOTICE_REASONS.includes(n.reason))
+            v.reason = 'Choose a valid reason.';
+        else if (n.reason === 'Other' && !n.otherReason.trim())
+            v.reason = 'Enter a reason.';
+        if (!Object.prototype.hasOwnProperty.call(FIREBASE_DELIVERY_MODES, n.mode))
+            v.mode = 'Choose a delivery mode.';
+        if (!Number.isFinite(Date.parse(n.effectiveFrom)) || !Number.isFinite(Date.parse(n.effectiveUntil)))
+            v.effective = 'Enter the effective start and end.';
+        else if (Date.parse(n.effectiveUntil) <= Date.parse(n.effectiveFrom))
+            v.effective = 'End time must be after start time.';
+    }
+    else if (n.type !== 'General notice' && n.type !== 'Resumption') {
         if (!n.reason)
             v.reason = 'Choose a reason.';
         else if (!reasonOptionsForType(n.type).includes(n.reason) && !legacyReasonAllowed(n))
@@ -128,6 +140,9 @@ function validateEditor(n: Notice): Validation {
     const eligible = n.levels.some(level => n.campusIds.some(id => db.campuses.find(c => c.id === id)?.levels.includes(level)));
     if (db.organization.type === 'school' && n.campusIds.length && n.levels.length && (!eligible || n.levels.some(level => !n.campusIds.some(id => db.campuses.find(c => c.id === id)?.levels.includes(level)))))
         v.levels = 'These campuses do not offer the selected levels.';
+    if (FIREBASE_ADMIN_ENABLED && n.levels.length &&
+        n.campusIds.some(id => !db.campuses.find(c => c.id === id)?.levels.some(level => n.levels.includes(level))))
+        v.campuses = 'Each selected campus must offer at least one selected level.';
     if (db.organization.type === 'lgu' && isClassNotice(n) && (!n.schoolSectors?.length || !n.schoolSectors.every(x => x === 'public' || x === 'private')))
         v.schoolSectors = 'Select Public or Private.';
     return v;

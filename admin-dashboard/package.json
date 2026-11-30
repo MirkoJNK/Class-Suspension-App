@@ -4,8 +4,11 @@
   "private": true,
   "description": "Ready to Go administration dashboard",
   "scripts": {
-    "dev": "npm run build && node scripts/serve.cjs",
-    "start": "npm run build && node scripts/serve.cjs",
+    "dev": "npm run build && node scripts/serve.cjs --firebase-emulator",
+    "dev:firebase": "npm run dev",
+    "dev:cloud": "npm run build && node scripts/serve.cjs --firebase-cloud",
+    "dev:preview": "npm run build && node scripts/serve.cjs",
+    "start": "npm run dev",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "build": "tsc -p tsconfig.json",
     "test": "node --test test/*.test.cjs",

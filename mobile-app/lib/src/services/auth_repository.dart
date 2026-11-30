@@ -1,6 +1,4 @@
-/// Typed boundary for the team-owned student authentication implementation.
-/// Firebase / Google must be wired by the authorized backend collaborators.
-/// No local password storage or simulated successful identities are allowed.
+/// Student identity returned by the configured authentication provider.
 class StudentIdentity {
   StudentIdentity({required this.uid, required this.email, required this.provider}) {
     if (uid.trim().isEmpty || email.trim().isEmpty) {
@@ -29,8 +27,7 @@ abstract class StudentAuthRepository {
   Future<void> signOut();
 }
 
-/// Honest fallback for the source-only Flutter project. A UI tap cannot
-/// create a real account without an explicitly authorized auth provider.
+/// Guest-mode fallback for builds without Firebase Authentication settings.
 class UnavailableStudentAuthRepository implements StudentAuthRepository {
   const UnavailableStudentAuthRepository();
   @override

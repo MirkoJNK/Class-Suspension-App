@@ -1,4 +1,6 @@
 const activeNotices = (n: Notice) => {
+    if (FIREBASE_ADMIN_ENABLED)
+        return noticeStatus(n) === 'Active';
     if (n.lifecycle !== 'published' || timelessResumption(n))
         return false;
     if (isInformational(n)) {
@@ -20,7 +22,7 @@ function noticeStatus(n: Notice, at = Date.now()): DisplayStatus {
     if (timelessResumption(n))
         return 'Past'; // Published event, not an indefinitely active interval.
     if (isInformational(n)) {
-        if (((n.modelVersion === 3 || n.modelVersion === 4) && !n.legacyInfoWindow) || !n.effectiveUntil)
+        if ((!FIREBASE_ADMIN_ENABLED && (n.modelVersion === 3 || n.modelVersion === 4) && !n.legacyInfoWindow) || !n.effectiveUntil)
             return 'Active';
         return Date.parse(n.effectiveUntil) <= at ? 'Past' : Date.parse(n.effectiveFrom) > at ? 'Scheduled' : 'Active';
     }
