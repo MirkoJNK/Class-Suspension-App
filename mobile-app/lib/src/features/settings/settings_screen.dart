@@ -1,3 +1,4 @@
+import '../../services/reminder_scheduling_service.dart';
 import 'package:flutter/material.dart';
 import '../../data/school_directory.dart';
 import '../../data/preview_school_catalog.dart';
@@ -51,6 +52,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final SchoolDirectory _directory = widget.directory ?? SchoolDirectory();
   late final NotificationPermissionService _permissions =
       widget.permissions ?? NotificationPermissionService();
+  late final ReminderSchedulingService _reminders =
+      LocalReminderSchedulingService(store: _store);
   SettingsSnapshot? _state;
   bool _loading = true, _saving = false, _accountOpening = false;
   String? _error;
@@ -184,8 +187,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
       {bool requestingPermission = false, bool notificationCategory = false}) async {
     final state = _state;
     if (state == null || _saving) return;
-    final next = update(state.preferences);
+       final next = update(state.preferences);
+    if (!state.preferences.reminderEnabled && next.reminderEnabled) {
+      final permission = await _permissions.request();
+      if (!mounted) return;
+      setState(() => _lastPermission = permission);
+    }
     final result = await _commit(state.withPreferences(next));
+    if (result == null) await _reminders.reconcilePreferences();
     if (!mounted || result != null || !notificationCategory) return;
     final permission = requestingPermission ? await _permissions.request()
       : ( _lastPermission ?? widget.profile.notificationPermission );
