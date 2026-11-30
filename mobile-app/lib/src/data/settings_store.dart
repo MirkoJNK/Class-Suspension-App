@@ -8,8 +8,10 @@ import 'preview_school_catalog.dart';
 /// Local, versioned storage; preview and production are strictly isolated.
 /// Callers own rollback of screen state when writes fail.
 class SettingsStore {
-  SettingsStore({SharedPreferencesAsync? prefs}) : _prefs = prefs ?? SharedPreferencesAsync();
+  SettingsStore({SharedPreferencesAsync? prefs, this.onChanged})
+      : _prefs = prefs ?? SharedPreferencesAsync();
   final SharedPreferencesAsync _prefs;
+  final void Function(SettingsSnapshot?)? onChanged;
   Future<void> _pending = Future<void>.value();
   String get _key => previewSchoolsEnabled
       ? 'ready_to_go.preview.settings.v1' : 'ready_to_go.settings.v1';
@@ -81,6 +83,7 @@ class SettingsStore {
       if (after == null || jsonEncode(after.toJson()) != data) {
         throw StateError('Settings could not be verified after saving');
       }
+      onChanged?.call(snapshot);
     });
     _pending = work.then((_) {}, onError: (Object error, StackTrace trace) {});
     return work;
@@ -89,5 +92,6 @@ class SettingsStore {
   Future<void> clear() async {
     await _pending;
     await _prefs.remove(_key);
+    onChanged?.call(null);
   }
 }

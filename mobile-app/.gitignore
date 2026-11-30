@@ -22,6 +22,8 @@ ios/Flutter/flutter_export_environment.sh
 .env
 .env.*
 !.env.example
+*.local.json
+web/firebase-push-config.js
 *.log
 Thumbs.db
 android/.gradle/

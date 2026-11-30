@@ -53,6 +53,37 @@ async function refreshFirebasePlatform() {
     if ('platform' in data) platform = data.platform;
 }
 
+async function changeFirebaseCoAdmin(action: 'invite' | 'resend' | 'revoke', member?: Member) {
+    if (ui.confirmBusy || !session || session.role === 'system_admin') return;
+    ui.confirmBusy = true;
+    ui.inviteError = '';
+    update();
+    try {
+        const path = member ? 'co-admins/' + encodeURIComponent(member.id) + (action === 'resend' ? '/resend' : '') : 'co-admins';
+        const result = await adminRequest<{ delivery?: string }>(path, action === 'revoke' ? 'DELETE' : 'POST',
+            action === 'invite' ? { email: ui.inviteEmail, role: ui.inviteRole } : {});
+        if (action === 'invite') ui.inviteEmail = '';
+        const workspace = await adminRequest<FirebaseWorkspace>('session').catch(() => null);
+        if (workspace && 'store' in workspace && workspace.session.orgId === session?.orgId) {
+            db.members = workspace.store.members;
+            db.events = workspace.store.events;
+        }
+        ui.modal = null;
+        if (action === 'revoke') toast(member?.status === 'Invited' ? 'Invitation cancelled.' : 'Co-admin removed.');
+        else if (result.delivery === 'sent') toast('Firebase accepted the invitation email request.');
+        else if (result.delivery === 'pending') toast('An invitation was requested recently.');
+        else toast('Invitation saved. Email delivery could not be confirmed. Use Resend to try again.', 'error');
+        if (!workspace) toast('Refresh to see the latest co-admin list.', 'error');
+    } catch (error) {
+        const message = error instanceof Error ? error.message : 'Could not update this invitation.';
+        if (action === 'invite') ui.inviteError = message;
+        else toast(message, 'error');
+    } finally {
+        ui.confirmBusy = false;
+        update();
+    }
+}
+
 async function changeFirebaseCampus(id: string | undefined, method: 'POST' | 'PATCH' | 'DELETE', input: object) {
     if (ui.confirmBusy) return;
     ui.confirmBusy = true;

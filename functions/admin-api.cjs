@@ -5,6 +5,8 @@ const { initializeApp } = require('firebase-admin/app');
 const { createSystemAdmin } = require('./system-admin.cjs');
 const { campusRecord, createCampusDirectory } = require('./campus-directory.cjs');
 const { createStudentApi } = require('./student-api.cjs');
+const { createCoAdmins } = require('./co-admins.cjs');
+const { createPushNotifications } = require('./push-notifications.cjs');
 
 const SESSION_SECONDS = 3600;
 const MAX_FAILED_SIGN_INS = 5;
@@ -41,9 +43,10 @@ function json(res, status, value) {
     }).end(JSON.stringify(value));
 }
 
-async function readJson(req) {
-    if (req.headers['x-ready-to-go'] !== '1' ||
+async function readJson(req, studentRequest = false) {
+    if ((!studentRequest && req.headers['x-ready-to-go'] !== '1') ||
         req.headers['content-type']?.split(';')[0] !== 'application/json') {
+        if (studentRequest) throw new RequestError(400, 'Enter valid request data.');
         throw new RequestError(403, 'The request must come from the dashboard.');
     }
     const maxBytes = 8192;
@@ -159,6 +162,8 @@ function createAdminApi({ projectId, authEmulatorHost, webApiKey, sessionSecret 
     const system = createSystemAdmin({ db, auth, RequestError });
     const directory = createCampusDirectory({ db, RequestError, authorize, membership, levelIds: LEVEL_IDS });
     const student = createStudentApi({ db, RequestError, levelIds: LEVEL_IDS, isRecordId });
+    const push = createPushNotifications({ db, RequestError, levelIds: LEVEL_IDS, isRecordId });
+    const coAdmins = createCoAdmins({ db, auth, RequestError, authorize, membership, authEmulatorHost, webApiKey });
     const schedules = db.collection('scheduledAnnouncements');
     const digest = (purpose, value) => createHmac('sha256', sessionSecret).update(purpose + ':' + value).digest();
     const sessionCookie = (value, maxAge) => [
@@ -226,14 +231,19 @@ function createAdminApi({ projectId, authEmulatorHost, webApiKey, sessionSecret 
             const member = await membership(tx, identity);
             if (member?.role === 'system_admin' && member.status === 'Active')
                 return system.workspace(tx, identity, member);
-            const { org, ref } = await authorize(tx, member);
-            const [campuses, announcements, events] = await Promise.all([
+            const accepting = coAdmins.acceptance(identity, member, signingIn);
+            const { org, ref } = await authorize(tx, accepting ? { ...member, status: 'Active' } : member);
+            const [campuses, announcements, events, team] = await Promise.all([
                 tx.get(ref.collection('campuses')),
                 tx.get(ref.collection('announcements').orderBy('createdAt', 'desc')),
-                tx.get(ref.collection('audit').orderBy('at', 'desc'))
+                tx.get(ref.collection('audit').orderBy('at', 'desc')),
+                coAdmins.list(tx, ref.id, identity.uid)
             ]);
-            if (signingIn && !member.setupCompletedAt)
-                tx.update(db.collection('adminMemberships').doc(identity.uid), { setupCompletedAt: new Date().toISOString() });
+            if (accepting || signingIn && !member.setupCompletedAt) {
+                tx.update(db.collection('adminMemberships').doc(identity.uid), { setupCompletedAt: new Date().toISOString(),
+                    ...(accepting ? { status: 'Active' } : {}) });
+                if (accepting) coAdmins.audit(tx, ref, identity, member, 'Accepted co-admin invitation', identity.uid, member.email);
+            }
             const organization = {
                 id: ref.id,
                 name: org.name,
@@ -255,7 +265,7 @@ function createAdminApi({ projectId, authEmulatorHost, webApiKey, sessionSecret 
                     campuses: campuses.docs.map(campusRecord),
                     announcements: announcements.docs.map(doc => doc.data().notice),
                     events: events.docs.map(doc => doc.data()),
-                    members: [],
+                    members: accepting ? team.map(m => m.id === identity.uid ? { ...m, status: 'Active' } : m) : team,
                     sampleReceiptCount: 0
                 }
             };
@@ -439,6 +449,7 @@ function createAdminApi({ projectId, authEmulatorHost, webApiKey, sessionSecret 
                 dueAt: Date.parse(data.publishAt), input: { ...data, publishAt: '' } });
             else if (previous?.lifecycle === 'scheduled') tx.delete(jobRef);
             tx.create(eventRef, event);
+            push.enqueue(tx, { notice, previous, organizationName: org.name, action });
             return { notice, event };
         });
     }
@@ -480,9 +491,33 @@ function createAdminApi({ projectId, authEmulatorHost, webApiKey, sessionSecret 
         try {
             const url = new URL(req.url, 'http://localhost');
             const path = url.pathname;
+            if (path === '/v1/student/push-registration') {
+                res.setHeader('Access-Control-Allow-Origin', '*');
+                if (req.method === 'OPTIONS') {
+                    res.writeHead(204, {
+                        'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+                        'Access-Control-Allow-Methods': 'PUT, DELETE, OPTIONS'
+                    }).end();
+                    return;
+                }
+                if (['PUT', 'DELETE'].includes(req.method)) {
+                    const token = /^Bearer ([^\s]+)$/.exec(req.headers.authorization || '')?.[1];
+                    const identity = await verify(token);
+                    await push.changeRegistration(identity, await readJson(req, true), req.method === 'DELETE');
+                    return json(res, 200, {});
+                }
+            }
             if (req.method === 'GET' && ['/v1/schools', '/v1/student/status', '/v1/student/announcements'].includes(path)) {
                 res.setHeader('Access-Control-Allow-Origin', '*');
                 return json(res, 200, path === '/v1/schools' ? await directory.list() : await student.respond(url));
+            }
+            const coAdmin = /^\/api\/admin\/co-admins(?:\/([A-Za-z0-9_-]{1,128})(\/resend)?)?$/.exec(path);
+            if (coAdmin && (coAdmin[1] && !coAdmin[2] ? req.method === 'DELETE' : req.method === 'POST')) {
+                const identity = await verify(sessionToken(req));
+                const input = await readJson(req);
+                if (!coAdmin[1]) return json(res, 201, await coAdmins.invite(identity, input));
+                const result = coAdmin[2] ? await coAdmins.resend(identity, coAdmin[1]) : await coAdmins.revoke(identity, coAdmin[1]);
+                return json(res, 200, result);
             }
             const campus = /^\/api\/admin\/campuses(?:\/([A-Za-z0-9_-]{1,128}))?$/.exec(path);
             if (campus && (campus[1] ? ['PATCH', 'DELETE'].includes(req.method) : req.method === 'POST')) {

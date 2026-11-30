@@ -224,6 +224,9 @@ function createSystemAdmin({ db, auth, RequestError }) {
             const member = (await tx.get(ref)).data();
             if (!organizationRoles.includes(member?.role)) throw new RequestError(404, 'Organization administrator not found.');
             if (member.status === status) return;
+            if (status === 'Active' && member.invitedCoAdmin && !member.setupCompletedAt) {
+                throw new RequestError(409, 'This co-admin must accept the invitation before receiving access.');
+            }
             tx.update(ref, { status });
             auditEvent(tx, identity, admin, status === 'Revoked' ? 'Revoked organization administrator' : 'Restored organization administrator', id, member.name);
         });

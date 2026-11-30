@@ -11,17 +11,22 @@ import 'src/features/onboarding/onboarding_screen.dart';
 import 'src/features/onboarding/onboarding_finish_flight.dart';
 import 'src/services/onboarding_audio.dart';
 import 'src/services/auth_repository.dart';
+import 'src/services/firebase_student_auth_repository.dart';
+import 'src/services/student_push_notifications.dart';
 import 'src/theme/ready_theme.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const ReadyToGoApp());
+  final authRepository = await FirebaseStudentAuthRepository.initialize();
+  runApp(ReadyToGoApp(authRepository: authRepository,
+    pushNotifications: StudentPushNotifications.initialize()));
 }
 
 class ReadyToGoApp extends StatefulWidget {
   const ReadyToGoApp({super.key, this.store, this.directory, this.audio,
-    this.settingsStore, this.authRepository});
+    this.settingsStore, this.authRepository, this.pushNotifications});
   final StudentAuthRepository? authRepository;
+  final StudentPushNotifications? pushNotifications;
   final ProfileStore? store;
   final SettingsStore? settingsStore;
   // Optional injections allow genuine root-transition widget regression tests.
@@ -35,18 +40,28 @@ class ReadyToGoApp extends StatefulWidget {
 class _ReadyToGoAppState extends State<ReadyToGoApp>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final ProfileStore _store = widget.store ?? ProfileStore();
-  late final SettingsStore _settingsStore = widget.settingsStore ?? SettingsStore();
+  late final SettingsStore _settingsStore = widget.settingsStore ??
+      SettingsStore(onChanged: widget.pushNotifications?.update);
   late final StudentAuthRepository _authRepository =
     widget.authRepository ?? const UnavailableStudentAuthRepository();
   StudentIdentity? _accountIdentity;
+  int _authChange = 0;
 
   void _authenticated(StudentIdentity identity) {
+    _authChange++;
     if (mounted) setState(() => _accountIdentity = identity);
+    unawaited(_syncPushSettings());
     // Account storage/synchronization is a separate backend-owned contract.
     // Existing local follows remain guest-local; never label them as synced.
   }
 
   Future<void> _signOut() async {
+    _authChange++;
+    try {
+      await widget.pushNotifications?.unregister();
+    } catch (_) {
+      // An unavailable push service must not prevent account sign-out.
+    }
     await _authRepository.signOut();
     if (mounted) setState(() => _accountIdentity = null);
   }
@@ -77,12 +92,40 @@ class _ReadyToGoAppState extends State<ReadyToGoApp>
   @override
   void initState() {
     super.initState();
+    unawaited(_restoreAccount());
     WidgetsBinding.instance.addObserver(this);
     _flight = AnimationController(
       vsync: this, duration: const Duration(milliseconds: 1130),
     )..addStatusListener((state) {
         if (state == AnimationStatus.completed) _completeFlight();
       });
+  }
+
+  Future<void> _restoreAccount() async {
+    final change = _authChange;
+    try {
+      final identity = await _authRepository.restoreSession();
+      if (mounted && change == _authChange && identity != null) {
+        setState(() => _accountIdentity = identity);
+        unawaited(_syncPushSettings());
+      }
+    } catch (_) {
+      // Guest startup remains usable when the auth service cannot restore a session.
+    }
+  }
+
+  Future<void> _syncPushSettings() async {
+    final push = widget.pushNotifications;
+    if (push == null) return;
+    final change = _authChange;
+    try {
+      final settings = await _settingsStore.load();
+      if (mounted && change == _authChange && settings != null) {
+        push.update(settings);
+      }
+    } catch (_) {
+      // Invalid local settings can be recovered from the existing UI.
+    }
   }
 
   Rect? _measure(GlobalKey key) {
@@ -218,6 +261,9 @@ class _ReadyToGoAppState extends State<ReadyToGoApp>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _accountIdentity != null) {
+      unawaited(_syncPushSettings());
+    }
     // Do not leave a suspended flight / hidden mascot after backgrounding.
     if (_launching && (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive ||
@@ -234,6 +280,7 @@ class _ReadyToGoAppState extends State<ReadyToGoApp>
 
   @override
   void dispose() {
+    widget.pushNotifications?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _flight.dispose();
     _maskCompletionMascot.dispose();

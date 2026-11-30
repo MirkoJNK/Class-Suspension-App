@@ -14,7 +14,7 @@ function CoAdmins() {
                         <option>Admin</option>
                     </select>
                 </div>
-                <Btn icon="plus" onClick={saveInvite}>Invite</Btn>
+                <Btn icon="plus" disabled={FIREBASE_ADMIN_ENABLED && ui.confirmBusy} onClick={saveInvite}>Invite</Btn>
             </div>
             {ui.inviteError && <div className="form-error" role="alert">{ui.inviteError}</div>}
         </section>
@@ -34,14 +34,16 @@ function CoAdmins() {
                             </td>
                             <td>
                                 <div className="table-actions">
-                                    {m.role === 'Owner' ? <span className="quiet">—</span> : m.status === 'Invited' ? <>
+                                    {m.role === 'Owner' || FIREBASE_ADMIN_ENABLED && !m.manageable ? <span className="quiet">—</span> : m.status === 'Invited' ? <>
                                         <button className="mini-btn" onClick={() => {
+                    if (FIREBASE_ADMIN_ENABLED) { void changeFirebaseCoAdmin('resend', m); return; }
                     db.members = db.members.map(x => x.id === m.id ? { ...x, invitedAt: new Date().toISOString() } : x);
                     audit('Resent invitation', m.email, m.id);
                     persist();
                     toast('Resend recorded locally. No email was sent.');
                 }}>Resend</button>
                                         <button className="mini-btn danger" onClick={() => confirmAction('Cancel invitation?', `Cancel the invitation for ${m.email}?`, 'Cancel invite', () => {
+                    if (FIREBASE_ADMIN_ENABLED) { void changeFirebaseCoAdmin('revoke', m); return; }
                     db.members = db.members.filter(x => x.id !== m.id);
                     audit('Cancelled invitation', m.email, m.id);
                     persist();
@@ -50,6 +52,7 @@ function CoAdmins() {
                     toast('Invitation cancelled.');
                 })}>Cancel invite</button>
                                     </> : <button className="mini-btn danger" onClick={() => confirmAction('Remove co-admin?', `Remove ${m.name} (${m.email}) from this organization?`, 'Remove', () => {
+                    if (FIREBASE_ADMIN_ENABLED) { void changeFirebaseCoAdmin('revoke', m); return; }
                     db.members = db.members.filter(x => x.id !== m.id);
                     audit('Removed co-admin', m.email, m.id);
                     persist();

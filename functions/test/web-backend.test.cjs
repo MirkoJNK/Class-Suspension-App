@@ -47,6 +47,45 @@ test('Firebase dashboard access, publication, and system administrator provision
     assert.equal(workspace.session.devOnly, false);
     assert.ok(workspace.store.campuses.some(c => c.id === campusId));
 
+    const registrationUrl = new URL('/v1/student/push-registration', base);
+    const signInStudent = async (studentEmail) => {
+        const signIn = await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake-api-key', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: studentEmail, password, returnSecureToken: true })
+        });
+        assert.equal(signIn.status, 200, await signIn.clone().text());
+        return (await signIn.json()).idToken;
+    };
+    const student = await auth.getUserByEmail(outsiderEmail);
+    const studentToken = await signInStudent(outsiderEmail);
+    const device = {
+        token: 'emulator-registration-' + randomUUID(), platform: 'web',
+        follows: [{ schoolId: orgId, campusId, levelId: 'college' }],
+        categories: { suspensions: true, emergencies: false, weather: true, reminders: false }
+    };
+    const register = (input, token, method = 'PUT') => fetch(registrationUrl, {
+        method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+        body: JSON.stringify(input)
+    });
+    assert.equal((await fetch(registrationUrl, { method: 'OPTIONS' })).status, 204);
+    assert.equal((await register(device)).status, 401);
+    assert.equal((await register({ ...device, follows: [{ ...device.follows[0], campusId: 'absent' }] }, studentToken)).status, 404);
+    assert.equal((await register({ ...device, uid: 'untrusted-user', follows: [...device.follows, ...device.follows] }, studentToken)).status, 200);
+    const registered = await db.collection('pushRegistrations').where('uid', '==', student.uid).get();
+    assert.equal(registered.size, 1);
+    assert.deepEqual(registered.docs[0].get('follows'), device.follows);
+    assert.deepEqual(registered.docs[0].get('categories'), device.categories);
+    const anotherToken = await signInStudent(email);
+    assert.equal((await register(device, anotherToken)).status, 409);
+    assert.equal((await register({ token: device.token }, anotherToken, 'DELETE')).status, 200);
+    assert.equal((await registered.docs[0].ref.get()).exists, true);
+    assert.equal((await register({ token: device.token }, studentToken, 'DELETE')).status, 200);
+    assert.equal((await registered.docs[0].ref.get()).exists, false);
+
+    const loadPushEvents = async (noticeId) => {
+        const events = await db.collection('pushEvents').where('announcementId', '==', noticeId).get();
+        return events.docs.map(doc => doc.data()).sort((a, b) => a.version - b.version);
+    };
     assert.equal((await request('announcements', 'POST', { ...draft, campusIds: ['outside-school'] }, cookie)).status, 400);
     assert.equal((await request('announcements', 'POST', { ...draft, type: 'Class suspension' }, cookie)).status, 400);
     assert.equal((await request('announcements', 'POST', { ...draft, reason: 'Other' }, cookie)).status, 400);
@@ -75,6 +114,11 @@ test('Firebase dashboard access, publication, and system administrator provision
     assert.equal((await org.collection('announcements').doc(first.notice.id).get()).data().notice.title, draft.title);
     assert.equal((await org.collection('audit').doc(first.event.id).get()).data().actorUid, uid);
     assert.equal(first.notice.publishedAt, first.event.at);
+    const publishEvents = await loadPushEvents(first.notice.id);
+    assert.equal(publishEvents.length, 1);
+    assert.equal(publishEvents[0].action, 'Posted');
+    assert.deepEqual(publishEvents[0].currentScope, first.notice.scope);
+    assert.equal(publishEvents[0].committedAt, first.event.at);
     const restored = await (await request('session', 'GET', undefined, cookie)).json();
     assert.ok(restored.store.announcements.some(n => n.id === first.notice.id));
 
@@ -102,6 +146,7 @@ test('Firebase dashboard access, publication, and system administrator provision
         title: '', details: '', effectiveFrom: '', effectiveUntil: '', campusIds: [], levels: [], draft: true }, cookie);
     assert.equal(draftNotice.status, 201, await draftNotice.clone().text());
     const savedDraft = (await draftNotice.json()).notice;
+    assert.deepEqual(await loadPushEvents(savedDraft.id), []);
     const unpublishedFeed = await (await publicRead('/v1/student/announcements' + query)).json();
     assert.ok(!unpublishedFeed.items.some(notice => notice.id === savedDraft.id));
     const createdNotice = await request(`announcements/${savedDraft.id}`, 'PATCH', { ...testNotice, version: 1 }, cookie);
@@ -111,7 +156,7 @@ test('Firebase dashboard access, publication, and system administrator provision
     assert.equal(feed.officialScopeResolved, true);
     assert.equal(feed.items.find(n => n.id === scopedNotice.id).announcementType, 'general_notice');
     const noticePath = `announcements/${scopedNotice.id}`;
-    const edit = { ...testNotice, requestId: randomUUID(), title: 'Updated scoped announcement', version: 2 };
+    const edit = { ...testNotice, requestId: randomUUID(), title: 'Updated scoped announcement', mode: 'online', version: 2 };
     const edited = await request(noticePath, 'PATCH', edit, cookie);
     assert.equal(edited.status, 200, await edited.clone().text());
     const editedData = await edited.json();
@@ -122,6 +167,13 @@ test('Firebase dashboard access, publication, and system administrator provision
     assert.equal((await request(noticePath, 'DELETE', { version: 3 }, cookie)).status, 200);
     const history = await (await publicRead('/v1/student/announcements' + query)).json();
     assert.equal(history.items.find(n => n.id === scopedNotice.id).retracted, true);
+    const noticeEvents = await loadPushEvents(scopedNotice.id);
+    assert.deepEqual(noticeEvents.map(event => event.action), ['Posted', 'Updated', 'Cancelled']);
+    assert.deepEqual(noticeEvents[1].previousScope, scopedNotice.scope);
+    assert.deepEqual(noticeEvents[1].currentScope, editedData.notice.scope);
+    assert.notDeepEqual(noticeEvents[1].currentScope, noticeEvents[1].previousScope);
+    assert.deepEqual(noticeEvents[2].previousScope, editedData.notice.scope);
+    assert.equal(noticeEvents[2].currentScope, null);
     const dueTime = Date.now() + 2200;
     const scheduledResponse = await request('announcements', 'POST', {
         ...testNotice, requestId: randomUUID(), publishAt: new Date(dueTime).toISOString()
@@ -129,11 +181,13 @@ test('Firebase dashboard access, publication, and system administrator provision
     assert.equal(scheduledResponse.status, 201, await scheduledResponse.clone().text());
     const { notice: scheduled } = await scheduledResponse.json();
     assert.equal(scheduled.lifecycle, 'scheduled');
+    assert.deepEqual(await loadPushEvents(scheduled.id), []);
     await handler.processDuePublications();
     assert.equal((await org.collection('announcements').doc(scheduled.id).get()).get('notice.lifecycle'), 'scheduled');
     await new Promise(resolve => setTimeout(resolve, Math.max(0, dueTime - Date.now() + 5)));
     await Promise.all([handler.processDuePublications(), handler.processDuePublications()]);
     const publishedAfterSchedule = (await org.collection('announcements').doc(scheduled.id).get()).get('notice');
+    assert.deepEqual((await loadPushEvents(scheduled.id)).map(event => event.action), ['Posted']);
     assert.equal(publishedAfterSchedule.lifecycle, 'published');
     assert.ok(Date.parse(publishedAfterSchedule.publishedAt) >= dueTime);
     assert.equal(publishedAfterSchedule.version, 2);
@@ -144,6 +198,17 @@ test('Firebase dashboard access, publication, and system administrator provision
     const { notice: scheduledForCancellation } = await scheduledForCancellationResponse.json();
     assert.equal((await request(`announcements/${scheduledForCancellation.id}`, 'DELETE', { version: 1 }, cookie)).status, 200);
     assert.equal((await db.collection('scheduledAnnouncements').doc(scheduledForCancellation.id).get()).exists, false);
+    assert.deepEqual(await loadPushEvents(scheduledForCancellation.id), []);
+    const emergencyPost = await request('announcements', 'POST', {
+        ...testNotice, type: 'Emergency', mode: 'All', requestId: randomUUID(), effectiveFrom: '', effectiveUntil: ''
+    }, cookie);
+    assert.equal(emergencyPost.status, 201, await emergencyPost.clone().text());
+    const { notice: emergency } = await emergencyPost.json();
+    const emergencyPath = `announcements/${emergency.id}`;
+    assert.equal((await request(emergencyPath, 'DELETE', { version: 1 }, cookie)).status, 200);
+    assert.equal((await request(emergencyPath, 'DELETE', { version: 1 }, cookie)).status, 200);
+    assert.deepEqual((await loadPushEvents(emergency.id)).map(event => [event.category, event.lifecycle]),
+        [['emergencies', 'published'], ['emergencies', 'resolved']]);
     const partialInput = { ...testNotice, type: 'Partial class suspension', mode: 'All', requestId: randomUUID() };
     const partialPost = await request('announcements', 'POST', partialInput, cookie);
     assert.equal(partialPost.status, 201, await partialPost.clone().text());
@@ -253,6 +318,59 @@ test('Firebase dashboard access, publication, and system administrator provision
     const schoolCookie = schoolResponse.headers.get('set-cookie').split(';')[0];
     const schoolWorkspace = await schoolResponse.json();
     assert.equal(schoolWorkspace.session.role, 'organization_owner');
+    const coAdminEmail = `co-admin-${randomUUID()}@example.test`;
+    const coAdminInvite = { email: coAdminEmail, role: 'Admin' };
+    assert.equal((await request('co-admins', 'POST', coAdminInvite)).status, 401);
+    assert.equal((await request('co-admins', 'POST', coAdminInvite, systemCookie)).status, 403);
+    assert.equal((await request('co-admins', 'POST', { ...coAdminInvite, role: 'Owner' }, schoolCookie)).status, 400);
+    assert.equal((await request('co-admins', 'POST', { ...coAdminInvite, orgId }, schoolCookie)).status, 400);
+    const invitation = await request('co-admins', 'POST', coAdminInvite, schoolCookie);
+    assert.equal(invitation.status, 201, await invitation.clone().text());
+    assert.equal((await invitation.json()).delivery, 'sent');
+    const team = (await (await request('session', 'GET', undefined, schoolCookie)).json()).store.members;
+    const inviteMember = team.find(member => member.email === coAdminEmail);
+    assert.equal(inviteMember.status, 'Invited');
+    assert.equal(inviteMember.role, 'Admin');
+    assert.equal((await request('co-admins/' + inviteMember.id, 'DELETE', {}, cookie)).status, 404);
+    assert.equal((await request('co-admins/' + inviteMember.id + '/resend', 'POST', {}, cookie)).status, 404);
+    assert.equal((await request('system/members/' + inviteMember.id, 'PATCH', { status: 'Active' }, systemCookie)).status, 409);
+    const repeatInvite = await request('co-admins', 'POST', coAdminInvite, schoolCookie);
+    assert.equal((await repeatInvite.json()).delivery, 'pending');
+    const alternateEmail = `cancel-invite-${randomUUID()}@example.test`;
+    assert.equal((await request('co-admins', 'POST', { email: alternateEmail, role: 'Admin' }, schoolCookie)).status, 201);
+    const pendingTeam = (await (await request('session', 'GET', undefined, schoolCookie)).json()).store.members;
+    const pendingId = pendingTeam.find(member => member.email === alternateEmail).id;
+    assert.equal((await request('co-admins/' + pendingId, 'DELETE', {}, schoolCookie)).status, 200);
+    assert.equal((await request('co-admins/' + pendingId + '/resend', 'POST', {}, schoolCookie)).status, 404);
+    assert.equal((await db.collection('adminMemberships').doc(pendingId).get()).get('status'), 'Revoked');
+    const emulatorCodes = await fetch(`http://127.0.0.1:9099/emulator/v1/projects/${projectId}/oobCodes`);
+    const setup = (await emulatorCodes.json()).oobCodes.filter(item => item.email === coAdminEmail);
+    assert.equal(setup.length, 1);
+    await db.collection('adminMemberships').doc(inviteMember.id).update({ inviteSendAt: Date.now() - 120000 });
+    const resent = await request('co-admins/' + inviteMember.id + '/resend', 'POST', {}, schoolCookie);
+    assert.equal(resent.status, 200);
+    assert.equal((await resent.json()).delivery, 'sent');
+    const codesAfterResend = await fetch(`http://127.0.0.1:9099/emulator/v1/projects/${projectId}/oobCodes`);
+    const resentCode = (await codesAfterResend.json()).oobCodes.find(item =>
+        item.email === coAdminEmail && item.oobCode !== setup[0].oobCode);
+    assert.ok(resentCode, 'Resend must create a fresh Firebase setup link');
+    const activatedPassword = 'Setup-link-' + randomUUID();
+    const setPassword = await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:resetPassword?key=demo-api-key', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ oobCode: resentCode.oobCode, newPassword: activatedPassword })
+    });
+    assert.equal(setPassword.status, 200);
+    const coAdminLogin = await request('session', 'POST', { email: coAdminEmail, password: activatedPassword });
+    assert.equal(coAdminLogin.status, 200, await coAdminLogin.clone().text());
+    const coAdminWorkspace = await coAdminLogin.json();
+    assert.equal(coAdminWorkspace.session.role, 'organization_admin');
+    assert.equal(coAdminWorkspace.session.orgId, provisioned.orgId);
+    assert.equal(coAdminWorkspace.store.members.find(member => member.id === inviteMember.id).status, 'Active');
+    const coAdminCookie = coAdminLogin.headers.get('set-cookie').split(';')[0];
+    assert.equal((await request('co-admins/' + schoolWorkspace.session.uid, 'DELETE', {}, coAdminCookie)).status, 404);
+    assert.equal((await request('co-admins/' + inviteMember.id, 'DELETE', {}, schoolCookie)).status, 200);
+    assert.equal((await request('session', 'GET', undefined, coAdminCookie)).status, 403);
+    assert.equal((await request('session', 'POST', { email: coAdminEmail, password: activatedPassword })).status, 403);
     assert.equal(schoolWorkspace.organization.id, provisioned.orgId);
     assert.equal(schoolWorkspace.store.announcements.length, 0);
     const repeat = await (await request(endpoint, 'POST', provision, systemCookie)).json();

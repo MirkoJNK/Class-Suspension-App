@@ -89,6 +89,7 @@ type Member = {
     role: 'Owner' | 'Admin';
     status: 'Active' | 'Invited';
     invitedAt: string;
+    manageable?: boolean;
 };
 type Activity = {
     id: string;
